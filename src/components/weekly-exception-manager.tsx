@@ -53,7 +53,7 @@ export function WeeklyExceptionManager({
 
   return (
     <>
-      <section className="panel admin-detail-panel">
+      <section className="panel admin-detail-panel filter-panel">
         <form action={createAction} className="admin-detail-form">
           <section className="admin-detail-form">
             <div className="admin-form-section-head">
@@ -124,7 +124,7 @@ export function WeeklyExceptionManager({
                         <form action={deleteAction}>
                           <input type="hidden" name="member_id" value={item.member_id} />
                           <input type="hidden" name="week_start" value={item.week_start} />
-                          <Button type="submit" variant="outline" disabled={deletePending} aria-label={`${item.members?.name ?? "회원"} 제외 해제`}>
+                          <Button type="submit" variant="outline" size="sm" disabled={deletePending} aria-label={`${item.members?.name ?? "회원"} 제외 해제`}>
                             해제
                           </Button>
                         </form>

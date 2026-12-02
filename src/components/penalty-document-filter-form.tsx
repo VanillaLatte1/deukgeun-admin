@@ -1,11 +1,12 @@
 "use client";
 
 import { PrintButton } from "@/components/print-button";
-
-type HalfYearKey = "1" | "2";
+import { OperationPeriodPicker } from "@/components/operation-period-picker";
+import { useQueryFilter } from "@/components/use-query-filter";
+import type { HalfYearKey, SettlementPeriod } from "@/lib/settlement-period";
 
 type PenaltyDocumentFilterFormProps = {
-  years: number[];
+  periods: SettlementPeriod[];
   selectedYear: number;
   selectedHalf: HalfYearKey;
   weekStarts: string[];
@@ -19,7 +20,7 @@ type PenaltyDocumentFilterFormProps = {
 };
 
 export function PenaltyDocumentFilterForm({
-  years,
+  periods,
   selectedYear,
   selectedHalf,
   weekStarts,
@@ -28,15 +29,17 @@ export function PenaltyDocumentFilterForm({
   selectedMemberId,
   selectedAccount,
 }: PenaltyDocumentFilterFormProps) {
-  const submitOnChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    event.currentTarget.form?.requestSubmit();
-  };
+  const { filters, updateFilters, pending } = useQueryFilter("/penalty-documents", {
+    year: String(selectedYear), half: selectedHalf, member: selectedMemberId, weekStart: selectedWeekStart,
+  });
 
   return (
-    <form method="get" className="form-grid penalty-filter-form">
+    <div className="form-grid penalty-filter-form" aria-busy={pending}>
+      <OperationPeriodPicker periods={periods} value={{ year: Number(filters.year), half: filters.half }}
+        onChange={({ year, half }) => updateFilters({ year: String(year), half })} />
       <label>
         회원 선택
-        <select name="member" defaultValue={selectedMemberId} onChange={submitOnChange} disabled={members.length === 0}>
+        <select name="member" value={filters.member} onChange={(event) => updateFilters({ member: event.target.value })} disabled={pending || members.length === 0}>
           {members.length === 0 ? <option value="">선택할 회원이 없습니다</option> : null}
           {members.map((member) => (
             <option key={member.id} value={member.id}>
@@ -47,27 +50,9 @@ export function PenaltyDocumentFilterForm({
       </label>
 
       <label>
-        기준 연도
-        <select name="year" defaultValue={String(selectedYear)} onChange={submitOnChange}>
-          {years.map((year) => (
-            <option key={year} value={year}>
-              {year}년
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label>
-        반기
-        <select name="half" defaultValue={selectedHalf} onChange={submitOnChange}>
-          <option value="1">상반기</option>
-          <option value="2">하반기</option>
-        </select>
-      </label>
-
-      <label>
         기준 주차
-        <select name="weekStart" defaultValue={selectedWeekStart} onChange={submitOnChange}>
+        <select name="weekStart" value={filters.weekStart} onChange={(event) => updateFilters({ weekStart: event.target.value })} disabled={pending || weekStarts.length === 0}>
+          {weekStarts.length === 0 ? <option value="">조회 가능한 주차 없음</option> : null}
           {weekStarts.map((weekStart) => (
             <option key={weekStart} value={weekStart}>
               {weekStart}
@@ -82,8 +67,9 @@ export function PenaltyDocumentFilterForm({
       </label>
 
       <div className="penalty-filter-actions">
-        <PrintButton />
+        <PrintButton disabled={pending} />
       </div>
-    </form>
+      <span className="sr-only" role="status">{pending ? "벌금 문서 조회 중" : ""}</span>
+    </div>
   );
 }

@@ -99,6 +99,7 @@ export function FileInputField({
             type="button"
             variant="ghost"
             size="icon-sm"
+            className="file-remove-button"
             aria-label={`${label} 파일 제거`}
             onClick={() => syncFile(null)}
           >

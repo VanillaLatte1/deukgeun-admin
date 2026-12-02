@@ -1,14 +1,12 @@
-import Link from "next/link";
 import { CalendarDays, ClipboardList, RotateCcw } from "lucide-react";
 
 import { SupabaseRequiredPanel } from "@/components/supabase-required-panel";
 import { WorkoutManageTable } from "@/components/workout-manage-table";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import {
   COMMUNITY_START_WEEK,
   getCurrentWeekStart,
-  listMembers,
-  listWorkoutsForWeek,
+  getWorkoutRecordsData,
 } from "@/lib/data";
 import { isSupabaseReady } from "@/lib/supabase-server";
 
@@ -66,16 +64,11 @@ export default async function WorkoutRecordsPage({ searchParams }: WorkoutRecord
     ? requestedWeek
     : getCurrentWeekStart();
 
-  const members = await listMembers();
   const requestedMemberRaw = Array.isArray(resolvedSearchParams.member)
     ? resolvedSearchParams.member[0]
     : resolvedSearchParams.member;
   const requestedMember = (requestedMemberRaw ?? "").trim();
-  const selectedMemberId = members.some((member) => member.id === requestedMember)
-    ? requestedMember
-    : "";
-
-  const workouts = await listWorkoutsForWeek(selectedWeek, selectedMemberId || undefined);
+  const { members, workouts, selectedMemberId } = await getWorkoutRecordsData(selectedWeek, requestedMember);
   const recentWeeks = [...weekStarts].reverse().slice(0, 8);
 
   return (
@@ -93,7 +86,7 @@ export default async function WorkoutRecordsPage({ searchParams }: WorkoutRecord
         </div>
       </section>
 
-      <section className="panel admin-detail-panel">
+      <section className="panel admin-detail-panel filter-panel">
         <div className="admin-detail-form">
           <section className="admin-form-section">
             <div className="admin-form-section-head">
@@ -138,13 +131,13 @@ export default async function WorkoutRecordsPage({ searchParams }: WorkoutRecord
               </label>
 
               <div className="admin-form-actions admin-form-actions-inline">
-                <Button type="submit" variant="outline" className="inline-btn">
+                <Button type="submit">
                   검색
                 </Button>
-                <Button variant="ghost" className="inline-btn" nativeButton={false} render={<Link href="/workout-records" />}>
+                <ButtonLink variant="outline" href="/workout-records">
                   <RotateCcw size={15} />
                   초기화
-                </Button>
+                </ButtonLink>
               </div>
             </form>
 
@@ -153,14 +146,14 @@ export default async function WorkoutRecordsPage({ searchParams }: WorkoutRecord
                 const active = weekStart === selectedWeek;
                 const memberParam = selectedMemberId ? `&member=${selectedMemberId}` : "";
                 return (
-                  <Link
+                  <ButtonLink size="sm"
                     key={weekStart}
                     href={`/workout-records?week=${weekStart}${memberParam}`}
-                    className={`week-chip ${active ? "active" : ""}`}
+                    variant={active ? "secondary" : "outline"}
                     aria-current={active ? "page" : undefined}
                   >
                     {weekStart}
-                  </Link>
+                  </ButtonLink>
                 );
               })}
             </div>

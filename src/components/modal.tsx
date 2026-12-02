@@ -15,6 +15,8 @@ type ModalProps = {
   onClose: () => void;
   cancelLabel?: string;
   confirmLabel?: string;
+  confirmVariant?: "default" | "destructive";
+  confirmDisabled?: boolean;
   onConfirm?: () => void;
   children?: ReactNode;
   size?: ModalSize;
@@ -28,6 +30,8 @@ export function Modal({
   onClose,
   cancelLabel = "취소",
   confirmLabel = "확인",
+  confirmVariant = "default",
+  confirmDisabled = false,
   onConfirm,
   children,
   size = "md",
@@ -42,7 +46,6 @@ export function Modal({
         <div className="modal-head">
           <Dialog.Title render={<h3 />}>{title}</Dialog.Title>
           <Button
-            className="modal-close"
             type="button"
             aria-label="닫기"
             onClick={onClose}
@@ -61,7 +64,7 @@ export function Modal({
             <Button variant="outline" type="button" onClick={onClose}>
               {cancelLabel}
             </Button>
-            <Button type="button" onClick={onConfirm ?? onClose}>
+            <Button type="button" variant={confirmVariant} disabled={confirmDisabled} onClick={onConfirm ?? onClose}>
               {confirmLabel}
             </Button>
           </div>

@@ -1,6 +1,8 @@
+import { todayYmd } from "./calendar";
 export type HalfYearKey = "1" | "2";
 
 export type SettlementPeriod = {
+  revision?: string;
   year: number;
   half: HalfYearKey;
   label: string;
@@ -15,8 +17,6 @@ export type SettlementPeriod = {
   finalDeadline: string;
 };
 
-const ACTIVE_SETTLEMENT_YEAR = 2026;
-const ACTIVE_SETTLEMENT_HALF: HalfYearKey = "1";
 const FIRST_HALF_2026_WORKOUT_PROOF_END = "2026-06-27";
 
 function lastDayOfMonth(year: number, month: number) {
@@ -54,16 +54,24 @@ export function getSettlementPeriod(year: number, half: HalfYearKey): Settlement
 }
 
 export function getActiveSettlementPeriod() {
-  return getSettlementPeriod(ACTIVE_SETTLEMENT_YEAR, ACTIVE_SETTLEMENT_HALF);
+  return getSettlementPeriodForDate();
 }
 
 export function getSettlementPeriodForDate(baseDate = new Date()) {
-  const year = baseDate.getFullYear();
-  const half: HalfYearKey = baseDate.getMonth() < 6 ? "1" : "2";
+  const date = todayYmd(baseDate);
+  const year = Number(date.slice(0, 4));
+  const half: HalfYearKey = Number(date.slice(5, 7)) <= 6 ? "1" : "2";
   return getSettlementPeriod(year, half);
 }
 
 export function formatKoreanMonthDay(ymdText: string) {
   const [, month, day] = ymdText.split("-");
   return `${Number(month)}월 ${Number(day)}일`;
+}
+
+export function selectedPeriod(params: { year?: string | string[]; half?: string | string[] }) {
+  const fallback = getActiveSettlementPeriod();
+  const year = Number(Array.isArray(params.year) ? params.year[0] : params.year ?? fallback.year);
+  const half = Array.isArray(params.half) ? params.half[0] : params.half ?? fallback.half;
+  return getSettlementPeriod(Number.isInteger(year) && year >= 2026 && year <= 2100 ? year : fallback.year, half === "1" || half === "2" ? half : fallback.half);
 }

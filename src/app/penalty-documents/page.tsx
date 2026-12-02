@@ -3,7 +3,9 @@ import Image from "next/image";
 
 import { PenaltyDocumentFilterForm } from "@/components/penalty-document-filter-form";
 import { getPenaltyDocumentData, WEEKLY_SHORTFALL_FINE_AMOUNT } from "@/lib/data";
-import { getActiveSettlementPeriod, type HalfYearKey } from "@/lib/settlement-period";
+import { selectOperationPeriod } from "@/lib/operation-period";
+import { listOperationPeriods } from "@/lib/operation-periods-server";
+import { OperationPeriodEmpty } from "@/components/operation-period-empty";
 
 type PenaltyDocumentsPageProps = {
   searchParams?: Promise<{
@@ -16,20 +18,18 @@ type PenaltyDocumentsPageProps = {
 
 const FIXED_DEPOSIT_ACCOUNT = "3333349503041 카카오뱅크 모임통장";
 
-function formatCurrency(amount: number) {
+function formatCurrency(amount: number | null) {
+  if (amount === null) return "계산 보류";
   return `${amount.toLocaleString("ko-KR")}원`;
 }
 
-function formatRate(rate: number) {
+function formatRate(rate: number | null) {
+  if (rate === null) return "미확정";
   return `${Math.round(rate * 100)}%`;
 }
 
 function toSingleValue(value?: string | string[]) {
   return Array.isArray(value) ? value[0] : value;
-}
-
-function toHalfYear(value?: string): HalfYearKey {
-  return value === "2" ? "2" : "1";
 }
 
 function formatIssueDate(date: Date) {
@@ -46,14 +46,12 @@ export default async function PenaltyDocumentsPage({
   searchParams,
 }: PenaltyDocumentsPageProps) {
   const currentDate = new Date();
-  const currentYear = currentDate.getFullYear();
-  const activeSettlementPeriod = getActiveSettlementPeriod();
-  const defaultHalf: HalfYearKey = activeSettlementPeriod.half;
   const resolvedSearchParams = (await searchParams) ?? {};
-
-  const yearParam = Number(toSingleValue(resolvedSearchParams.year) ?? activeSettlementPeriod.year);
-  const selectedYear = Number.isFinite(yearParam) ? yearParam : currentYear;
-  const selectedHalf = toHalfYear(toSingleValue(resolvedSearchParams.half) ?? defaultHalf);
+  const periods = await listOperationPeriods();
+  if (!periods.length) return <OperationPeriodEmpty />;
+  const period = selectOperationPeriod(periods, resolvedSearchParams)!;
+  const selectedYear = period.year;
+  const selectedHalf = period.half;
   const requestedWeekStart = toSingleValue(resolvedSearchParams.weekStart);
   const selectedAccount = FIXED_DEPOSIT_ACCOUNT;
 
@@ -67,7 +65,6 @@ export default async function PenaltyDocumentsPage({
     toSingleValue(resolvedSearchParams.member) ?? summaries[0]?.member.id ?? "";
   const selectedSummary =
     summaries.find((item) => item.member.id === selectedMemberId) ?? summaries[0] ?? null;
-  const years = [currentYear - 1, currentYear, currentYear + 1];
 
   return (
     <div className="page-stack penalty-documents-page">
@@ -80,7 +77,7 @@ export default async function PenaltyDocumentsPage({
         </div>
       </section>
 
-      <section className="panel print-hidden">
+      <section className="panel print-hidden filter-panel">
         <div className="section-head">
           <div>
             <h3>문서 설정</h3>
@@ -91,7 +88,7 @@ export default async function PenaltyDocumentsPage({
         </div>
 
         <PenaltyDocumentFilterForm
-          years={years}
+          periods={periods}
           selectedYear={selectedYear}
           selectedHalf={selectedHalf}
           weekStarts={weekStarts}
@@ -115,7 +112,7 @@ export default async function PenaltyDocumentsPage({
             <header className="penalty-document-head">
               <div className="penalty-doc-mark">
                 <FileText size={18} />
-                벌금 고지서
+                {selectedSummary.totalFineAmount === null ? "정산 검토 · 계산 보류" : "벌금 고지서"}
               </div>
               <h1>{selectedSummary.member.name} 회원 벌금 정산 문서</h1>
               <p>
@@ -136,20 +133,22 @@ export default async function PenaltyDocumentsPage({
               </div>
             </div>
 
+            {selectedSummary.totalFineAmount === null && <div className="member-form-notice" role="status"><strong>계산 보류</strong><span>{selectedSummary.pendingReasons.join(" / ")}</span></div>}
+            <p>참여 기간: {selectedSummary.participation.starts_at ?? "미확정"} ~ {selectedSummary.participation.ends_at ?? "미확정"} · 참여 기간 밖 {selectedSummary.outsideWeeks}주</p>
             <div className="penalty-summary-grid">
               <div className="penalty-summary-card">
                 <span>
                   <Target size={16} /> 목표 횟수
                 </span>
                 <strong>
-                  주 {selectedSummary.weeklyTargetSessions}회 / 총 {selectedSummary.targetSessionsTotal}회
+                  주 {selectedSummary.weeklyTargetSessions ?? "미확정"}회 / 총 {selectedSummary.targetSessionsTotal ?? "계산 보류"}회
                 </strong>
               </div>
               <div className="penalty-summary-card">
                 <span>
                   <Receipt size={16} /> 미달성 주간
                 </span>
-                <strong>{selectedSummary.shortfallWeeks}주</strong>
+                <strong>{selectedSummary.shortfallWeeks === null ? "계산 보류" : `${selectedSummary.shortfallWeeks}주`}</strong>
               </div>
               <div className="penalty-summary-card">
                 <span>
@@ -170,24 +169,26 @@ export default async function PenaltyDocumentsPage({
               </article>
             </section>
 
+            {selectedSummary.firstWeekExemptWeeks > 0 && <p className="penalty-table-note">첫 주 면제: {formatWeekStarts(selectedSummary.firstWeekExemptStarts)} 시작 주차 · 운동 기록은 유지하며 목표 횟수와 주간 벌금에서 제외합니다.</p>}
+
             <table className="penalty-table">
               <tbody>
                 <tr>
                   <th>목표 횟수</th>
                   <td>
-                    주간 목표 {selectedSummary.weeklyTargetSessions}회 / 누적 목표 총{" "}
-                    {selectedSummary.targetSessionsTotal}회
+                    주간 목표 {selectedSummary.weeklyTargetSessions ?? "미확정"}회 / 누적 목표 총{" "}
+                    {selectedSummary.targetSessionsTotal ?? "계산 보류"}회
                   </td>
                 </tr>
                 <tr>
                   <th>미달성 주간</th>
                   <td>
-                    총 {selectedSummary.shortfallWeeks}주
+                    총 {selectedSummary.shortfallWeeks === null ? "계산 보류" : `${selectedSummary.shortfallWeeks}주`}
                     <span className="penalty-table-note">
-                      미달성 주차: {formatWeekStarts(selectedSummary.shortfallWeekStarts)}
+                      확인된 미달성 주차: {formatWeekStarts(selectedSummary.shortfallWeekStarts)}
                     </span>
                     <span className="penalty-table-note">
-                      주간 벌금 {formatCurrency(WEEKLY_SHORTFALL_FINE_AMOUNT)} x {selectedSummary.shortfallWeeks}주 ={" "}
+                      주간 벌금 {formatCurrency(WEEKLY_SHORTFALL_FINE_AMOUNT)} x {selectedSummary.shortfallWeeks === null ? "계산 보류" : `${selectedSummary.shortfallWeeks}주`} ={" "}
                       {formatCurrency(selectedSummary.weeklyFineAmount)}
                     </span>
                   </td>
@@ -199,7 +200,7 @@ export default async function PenaltyDocumentsPage({
                 <tr>
                   <th>최종 목표 달성 여부</th>
                   <td>
-                    {selectedSummary.finalGoalAchieved ? "달성" : "미달성"}
+                    {selectedSummary.finalGoalAchieved === null ? "미확정" : selectedSummary.finalGoalAchieved ? "달성" : "미달성"}
                     <span className="penalty-table-note">
                       본인 설정 벌금 {formatCurrency(selectedSummary.penaltyAmount)} x{" "}
                       {formatRate(selectedSummary.finalFineRate)} ={" "}
@@ -224,7 +225,7 @@ export default async function PenaltyDocumentsPage({
             </table>
 
             <p className="penalty-notice-line">
-              득근둑근 운영 지침 및 모임 기준에 따라 반기 벌금을 고지합니다.
+              {selectedSummary.totalFineAmount === null ? "미확정 항목 확인 전에는 납부 금액을 확정하지 않습니다." : "득근둑근 운영 지침 및 모임 기준에 따라 반기 벌금을 고지합니다."}
             </p>
 
             <section className="penalty-signoff">

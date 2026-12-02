@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 
 import AppChrome from "@/components/app-chrome";
+import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 import "./refinement.css";
 import "./hallmark.css";
+import "@/components/ui/toast.css";
+import "@/components/ui/button.css";
 
 export const metadata: Metadata = {
   title: "득근둑근 Backoffice",
@@ -18,7 +21,7 @@ export default function RootLayout({
   return (
     <html lang="ko" className="font-sans">
       <body>
-        <AppChrome>{children}</AppChrome>
+        <ToastProvider><AppChrome>{children}</AppChrome></ToastProvider>
       </body>
     </html>
   );

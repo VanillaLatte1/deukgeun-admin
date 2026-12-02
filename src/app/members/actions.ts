@@ -1,412 +1,156 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-
-import { COMMUNITY_START_WEEK } from "@/lib/data";
-import { getActiveSettlementPeriod } from "@/lib/settlement-period";
+import { requireAdmin } from "@/lib/require-admin";
+import { parseParticipationInput } from "@/lib/participation-input";
 import { createSupabaseAdmin } from "@/lib/supabase-server";
+import { requireOperationPeriod } from "@/lib/operation-periods-server";
+import type { TransferDraft, TransferSource } from "@/lib/participation-transfer";
 
-export type MemberActionState = {
-  ok: boolean;
-  message: string;
-  submittedAt: number;
-};
-
-function isMissingOverallGoalColumn(error: unknown) {
-  return isSupabaseErrorCode(error, "42703") || isSupabaseErrorCode(error, "PGRST204");
+export type MemberActionState = { ok: boolean; message: string; submittedAt: number; memberId?: string; participationId?: string };
+function refreshMembers() {
+  for (const path of ["/", "/members", "/workouts", "/workout-records", "/weekly-exceptions", "/penalty-documents"]) revalidatePath(path);
+  revalidatePath("/members/[id]/edit", "page");
+}
+function profile(form: FormData) {
+  const name = String(form.get("name") ?? "").trim();
+  const gender = String(form.get("gender") ?? "").trim();
+  if (!name || name.length > 100) throw new Error("회원 이름을 1~100자로 입력하세요.");
+  if (!["M", "F"].includes(gender)) throw new Error("성별을 선택하세요.");
+  return { name, gender };
+}
+function memberId(form: FormData) {
+  const id = String(form.get("member_id") ?? "");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("기존 회원을 선택하세요.");
+  return id;
+}
+function failure(error: unknown): MemberActionState {
+  return { ok: false, message: error instanceof Error ? error.message : "저장하지 못했습니다. 참여 스키마와 연결 상태를 확인해 주세요.", submittedAt: Date.now() };
 }
 
-function isMissingWeeklyGoalConflictConstraint(error: unknown) {
-  return isSupabaseErrorCode(error, "42P10");
-}
-
-function isSupabaseErrorCode(error: unknown, code: string) {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: string }).code === code
-  );
-}
-
-function throwSupabaseError(action: string, error: unknown): never {
-  if (error instanceof Error) {
-    throw error;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const supabaseError = error as {
-      code?: string;
-      details?: string | null;
-      hint?: string | null;
-      message?: string;
-    };
-    const code = supabaseError.code ? ` (${supabaseError.code})` : "";
-    const details = supabaseError.details ? ` ${supabaseError.details}` : "";
-    const hint = supabaseError.hint ? ` ${supabaseError.hint}` : "";
-    const message = supabaseError.message || "알 수 없는 데이터베이스 오류가 발생했습니다.";
-
-    throw new Error(`${action} 실패${code}: ${message}${details}${hint}`);
-  }
-
-  throw new Error(`${action} 실패: 알 수 없는 오류가 발생했습니다.`);
-}
-
-function parseOverallGoalAchieved(value: FormDataEntryValue | null) {
-  const normalized = String(value ?? "").trim().toLowerCase();
-  if (normalized === "true") return true;
-  if (normalized === "false") return false;
-  return false;
-}
-
-function parseBoolean(value: FormDataEntryValue | null) {
-  return String(value ?? "").trim().toLowerCase() === "true";
-}
-
-function parsePenaltyAmount(value: FormDataEntryValue | null) {
-  const raw = String(value ?? "").trim();
-  const amount = raw ? Number(raw) : 100_000;
-  if (!Number.isFinite(amount) || amount < 0) {
-    throw new Error("본인 설정 벌금액을 올바르게 입력하세요.");
-  }
-
-  return Math.round(amount);
-}
-
-function parseOptionalDate(value: FormDataEntryValue | null) {
-  const date = String(value ?? "").trim();
-  if (!date) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    throw new Error("증적 날짜를 올바르게 입력하세요.");
-  }
-
-  return date;
-}
-
-function getSettlementFields(formData: FormData, overallGoalAchieved: boolean | null) {
-  const penaltyAmount = parsePenaltyAmount(formData.get("penalty_amount"));
-  const shouldSaveJuneProof = overallGoalAchieved === false;
-  const settlementPeriod = getActiveSettlementPeriod();
-
-  if (!shouldSaveJuneProof) {
-    return {
-      penalty_amount: penaltyAmount,
-      june_goal_proof_achieved: false,
-      june_goal_proof_date: null,
-      june_goal_proof_note: null,
-    };
-  }
-
-  const juneGoalProofAchieved = parseBoolean(formData.get("june_goal_proof_achieved"));
-  const juneGoalProofDate = parseOptionalDate(formData.get("june_goal_proof_date"));
-  const juneGoalProofNote = String(formData.get("june_goal_proof_note") ?? "").trim();
-
-  if (juneGoalProofAchieved && !juneGoalProofDate) {
-    throw new Error(`${settlementPeriod.proofMonthLabel} 운동 증적이 있으면 증적 날짜를 입력하세요.`);
-  }
-
-  if (
-    juneGoalProofAchieved &&
-    juneGoalProofDate &&
-    (juneGoalProofDate < settlementPeriod.proofStartsAt ||
-      juneGoalProofDate > settlementPeriod.proofEndsAt)
-  ) {
-    throw new Error(
-      `${settlementPeriod.proofMonthLabel} 운동 증적 날짜는 ${settlementPeriod.proofStartsAt} ~ ${settlementPeriod.proofEndsAt} 사이로 입력하세요.`,
-    );
-  }
-
-  return {
-    penalty_amount: penaltyAmount,
-    june_goal_proof_achieved: juneGoalProofAchieved,
-    june_goal_proof_date: juneGoalProofAchieved ? juneGoalProofDate : null,
-    june_goal_proof_note: juneGoalProofAchieved ? juneGoalProofNote || null : null,
-  };
-}
-
-function memberSuccess(message: string): MemberActionState {
-  return { ok: true, message, submittedAt: Date.now() };
-}
-
-function memberFailure(message: string): MemberActionState {
-  return { ok: false, message, submittedAt: Date.now() };
-}
-
-async function saveFixedWeeklyGoal(
-  supabase: ReturnType<typeof createSupabaseAdmin>,
-  memberId: string,
-  targetSessions: number,
-  targetMinutes: number,
-) {
-  const payload = {
-    member_id: memberId,
-    week_start: COMMUNITY_START_WEEK,
-    target_sessions: targetSessions,
-    target_minutes: targetMinutes,
-  };
-
-  const { error } = await supabase.from("weekly_goals").upsert(payload, {
-    onConflict: "member_id,week_start",
-  });
-
-  if (!error) {
-    return;
-  }
-
-  if (!isMissingWeeklyGoalConflictConstraint(error)) {
-    throwSupabaseError("주간 목표 저장", error);
-  }
-
-  const { data: existingGoal, error: lookupError } = await supabase
-    .from("weekly_goals")
-    .select("id")
-    .eq("member_id", memberId)
-    .eq("week_start", COMMUNITY_START_WEEK)
-    .limit(1)
-    .maybeSingle();
-
-  if (lookupError) {
-    throwSupabaseError("기존 주간 목표 조회", lookupError);
-  }
-
-  if (existingGoal) {
-    const { error: updateError } = await supabase
-      .from("weekly_goals")
-      .update({
-        target_sessions: targetSessions,
-        target_minutes: targetMinutes,
-      })
-      .eq("member_id", memberId)
-      .eq("week_start", COMMUNITY_START_WEEK);
-
-    if (updateError) {
-      throwSupabaseError("주간 목표 수정", updateError);
+// A stable form ID lets retries resume the same member after a partial save.
+async function saveMemberDetails(form: FormData, creating: boolean): Promise<MemberActionState> {
+  let id: string | undefined;
+  let participationId: string | undefined;
+  let profileSaved = false;
+  try {
+    await requireAdmin();
+    id = memberId(form);
+    const payload = profile(form);
+    const participation = { ...parseParticipationInput(form, await requireOperationPeriod(form)), member_id: id };
+    const supabase = createSupabaseAdmin();
+    const { data: existingMember, error: memberError } = await supabase.from("members").select("id").eq("id", id).maybeSingle();
+    if (memberError) throw memberError;
+    if (!creating && !existingMember) throw new Error("회원을 찾을 수 없습니다.");
+    if (creating) {
+      const { data: duplicate, error } = await supabase.from("members").select("id").eq("name", payload.name).neq("id", id).limit(1);
+      if (error) throw error;
+      if (duplicate?.length) throw new Error("같은 이름의 회원이 있습니다. 회원 목록에서 해당 회원의 목표를 설정해 주세요.");
     }
-
-    return;
-  }
-
-  const { error: insertError } = await supabase.from("weekly_goals").insert(payload);
-
-  if (insertError) {
-    throwSupabaseError("주간 목표 등록", insertError);
+    const { data: existingParticipation, error: participationError } = await supabase.from("member_participations")
+      .select("id").eq("member_id", id).eq("year", participation.year).eq("half", participation.half).maybeSingle();
+    if (participationError) throw participationError;
+    participationId = existingParticipation?.id;
+    const requestedId = String(form.get("participation_id") ?? "");
+    if (requestedId && requestedId !== participationId) throw new Error("참여 정보가 변경되었습니다. 목록에서 다시 확인해 주세요.");
+    const query = existingMember
+      ? supabase.from("members").update(payload).eq("id", id)
+      : supabase.from("members").insert({ ...payload, id });
+    const { data, error } = await query.select("id").single();
+    if (error || !data) throw error ?? new Error("등록한 회원을 확인하지 못했습니다.");
+    profileSaved = true;
+    const participationQuery = participationId
+      ? supabase.from("member_participations").update(participation).eq("id", participationId).eq("member_id", id).eq("year", participation.year).eq("half", participation.half)
+      : supabase.from("member_participations").insert(participation);
+    const saved = await participationQuery.select("id").single();
+    if (saved.error || !saved.data) throw saved.error ?? new Error("목표 정보를 저장하지 못했습니다.");
+    refreshMembers();
+    return { ok: true, message: "회원 정보와 목표를 저장했습니다.", submittedAt: Date.now(), memberId: id, participationId: saved.data.id };
+  } catch (error) {
+    if (profileSaved) refreshMembers();
+    return { ...failure(error), memberId: id, participationId,
+      ...(profileSaved ? { message: "기본 정보는 저장됐지만 목표·참여 정보 저장은 완료하지 못했습니다. 입력은 유지했습니다. 다시 저장하면 같은 회원에게 이어서 저장합니다." } : {}) };
   }
 }
 
-export async function createMember(formData: FormData) {
-  const name = String(formData.get("name") ?? "").trim();
-  const gender = String(formData.get("gender") ?? "").trim();
-  const overallGoalAchieved = parseOverallGoalAchieved(formData.get("overall_goal_achieved"));
-  const settlementFields = getSettlementFields(formData, overallGoalAchieved);
+export async function createMemberAction(_state: MemberActionState, form: FormData): Promise<MemberActionState> {
+  return saveMemberDetails(form, true);
+}
 
-  if (!name) {
-    throw new Error("회원 이름은 필수입니다.");
-  }
+export async function updateMemberAction(_state: MemberActionState, form: FormData): Promise<MemberActionState> {
+  return saveMemberDetails(form, false);
+}
 
-  if (!gender || !["M", "F"].includes(gender)) {
-    throw new Error("성별은 M/F 값으로 입력해야 합니다.");
-  }
+export async function saveParticipationAction(_state: MemberActionState, form: FormData): Promise<MemberActionState> {
+  try {
+    await requireAdmin();
+    const id = memberId(form);
+    const payload = { ...parseParticipationInput(form, await requireOperationPeriod(form)), member_id: id };
+    const participationId = String(form.get("participation_id") ?? "");
+    const supabase = createSupabaseAdmin();
+    // Insert never silently overwrites an existing semester, including concurrent requests.
+    const query = participationId
+      ? supabase.from("member_participations").update(payload).eq("id", participationId).eq("member_id", id).eq("year", payload.year).eq("half", payload.half)
+      : supabase.from("member_participations").insert(payload);
+    const { data, error } = await query.select("id").single();
+    if (error?.code === "23505") throw new Error("이미 해당 반기에 등록된 회원입니다. 참여 목록에서 수정해 주세요.");
+    if (error || !data) throw error ?? new Error("수정할 참여 정보를 찾을 수 없습니다.");
+    refreshMembers();
+    return { ok: true, message: "선택한 반기의 참여·목표·정산 정보를 저장했습니다.", submittedAt: Date.now(), memberId: id, participationId: data.id };
+  } catch (error) { return failure(error); }
+}
 
-  const supabase = createSupabaseAdmin();
-  const payload = {
-    name,
-    gender,
-    overall_goal_title: null,
-    overall_goal_value: null,
-    overall_goal_achieved: overallGoalAchieved,
-    ...settlementFields,
-  };
+export type MemberTransferResult = { memberId: string; status: "created" | "exists" | "failed" };
+export type MemberTransferState = { ok: boolean; message: string; submittedAt: number; results: MemberTransferResult[] };
 
-  const { error } = await supabase.from("members").insert(payload);
-
-  if (error) {
-    if (!isMissingOverallGoalColumn(error)) {
-      throwSupabaseError("회원 등록", error);
-    }
-
-    const { error: fallbackError } = await supabase.from("members").insert({
-      name,
-      gender,
+export async function addExistingMembersAction(_state: MemberTransferState, form: FormData): Promise<MemberTransferState> {
+  const results: MemberTransferResult[] = [];
+  try {
+    await requireAdmin();
+    const input: unknown = JSON.parse(String(form.get("members") ?? "[]"));
+    if (!Array.isArray(input) || input.length === 0 || input.length > 200) throw new Error("추가할 회원을 1~200명 선택하세요.");
+    const period = await requireOperationPeriod(form);
+    const rows = input.map((value: TransferDraft) => {
+      if (!value || typeof value !== "object" || typeof value.sourceId !== "string" || !value.sourceId) throw new Error("불러올 명단을 다시 선택하세요.");
+      // Only editable participation fields are accepted; prior results/proofs never carry over.
+      const fields = new FormData();
+      for (const [key, field] of Object.entries({
+        member_id: value.memberId, year: form.get("year"), half: form.get("half"),
+        target_sessions: value.targetSessions, target_minutes: value.targetMinutes,
+        status: value.status, starts_at: value.startsAt, end_mode: "semester", partial_week_policy: "pending",
+      })) fields.set(key, String(field ?? ""));
+      return { sourceId: value.sourceId, payload: { ...parseParticipationInput(fields, period), member_id: memberId(fields) } };
     });
-
-    if (fallbackError) {
-      throwSupabaseError("회원 기본 정보 등록", fallbackError);
+    if (new Set(rows.map(row => row.payload.member_id)).size !== rows.length) throw new Error("같은 회원을 중복 선택할 수 없습니다.");
+    const supabase = createSupabaseAdmin();
+    const { data: sources, error: sourceError } = await supabase.from("member_participations")
+      .select("id,member_id,year,half").in("id", rows.map(row => row.sourceId));
+    if (sourceError) throw sourceError;
+    const { year, half } = rows[0].payload;
+    for (const row of rows) {
+      const source = (sources as TransferSource[] | null)?.find(p => p.id === row.sourceId && p.member_id === row.payload.member_id);
+      if (!source || (source.year === year && source.half === half)) throw new Error("다른 기간의 회원 명단에서 선택해 주세요.");
     }
-  }
-
-  revalidatePath("/members");
-  revalidatePath("/");
-}
-
-export async function createMemberWithGoal(formData: FormData) {
-  const name = String(formData.get("name") ?? "").trim();
-  const gender = String(formData.get("gender") ?? "").trim();
-  const targetSessions = Number(formData.get("target_sessions") ?? 0);
-  const targetMinutes = Number(formData.get("target_minutes") ?? 0);
-  const overallGoalAchieved = parseOverallGoalAchieved(formData.get("overall_goal_achieved"));
-  const settlementFields = getSettlementFields(formData, overallGoalAchieved);
-  const activityStartDate = parseOptionalDate(formData.get("activity_start_date"));
-
-  if (!name) {
-    throw new Error("회원 이름은 필수입니다.");
-  }
-
-  if (!gender || !["M", "F"].includes(gender)) {
-    throw new Error("성별은 M/F 값으로 입력해야 합니다.");
-  }
-
-  if (!Number.isFinite(targetSessions) || targetSessions <= 0) {
-    throw new Error("목표 회차를 올바르게 입력하세요.");
-  }
-
-  if (!Number.isFinite(targetMinutes) || targetMinutes < 0) {
-    throw new Error("기본 운동 시간을 올바르게 입력하세요.");
-  }
-
-  const supabase = createSupabaseAdmin();
-  let member: { id: string } | null = null;
-  const memberInsertPayload = {
-    name,
-    gender,
-    overall_goal_title: null,
-    overall_goal_value: null,
-    overall_goal_achieved: overallGoalAchieved,
-    ...(activityStartDate ? { activity_start_date: activityStartDate } : {}),
-    ...settlementFields,
-  };
-
-  const { data: insertedMember, error: memberError } = await supabase
-    .from("members")
-    .insert(memberInsertPayload)
-    .select("id")
-    .single();
-
-  if (memberError) {
-    if (activityStartDate) throwSupabaseError("회원 집계 시작일 등록", memberError);
-    if (!isMissingOverallGoalColumn(memberError)) {
-      throwSupabaseError("회원 등록", memberError);
+    const { data: existing, error: existingError } = await supabase.from("member_participations")
+      .select("member_id").eq("year", year).eq("half", half).in("member_id", rows.map(row => row.payload.member_id));
+    if (existingError) throw existingError;
+    const registered = new Set((existing ?? []).map(row => row.member_id as string));
+    for (const { payload } of rows) {
+      const id = payload.member_id;
+      if (registered.has(id)) { results.push({ memberId: id, status: "exists" }); continue; }
+      try {
+        const saved = await supabase.from("member_participations").insert(payload).select("id").single();
+        if (saved.error || !saved.data) {
+          // A lost response or a concurrent registration is resolved by independent readback.
+          const check = await supabase.from("member_participations").select("id").eq("member_id", id).eq("year", year).eq("half", half).maybeSingle();
+          results.push({ memberId: id, status: !check.error && check.data ? "exists" : "failed" });
+        } else results.push({ memberId: id, status: "created" });
+      } catch { results.push({ memberId: id, status: "failed" }); }
     }
-
-    const { data: fallbackMember, error: fallbackMemberError } = await supabase
-      .from("members")
-      .insert({
-        name,
-        gender,
-      })
-      .select("id")
-      .single();
-
-    if (fallbackMemberError) {
-      throwSupabaseError("회원 기본 정보 등록", fallbackMemberError);
-    }
-
-    member = fallbackMember;
-  } else {
-    member = insertedMember;
-  }
-
-  await saveFixedWeeklyGoal(supabase, member.id, targetSessions, targetMinutes);
-
-  revalidatePath("/members");
-  revalidatePath("/");
-}
-
-export async function upsertWeeklyGoal(formData: FormData) {
-  const memberId = String(formData.get("member_id") ?? "").trim();
-  const targetSessions = Number(formData.get("target_sessions") ?? 0);
-  const targetMinutes = Number(formData.get("target_minutes") ?? 0);
-
-  if (!memberId) {
-    throw new Error("회원을 선택하세요.");
-  }
-
-  const supabase = createSupabaseAdmin();
-
-  await saveFixedWeeklyGoal(supabase, memberId, targetSessions, targetMinutes);
-
-  revalidatePath("/members");
-  revalidatePath("/");
-}
-
-export async function updateMemberWithGoal(formData: FormData) {
-  const memberId = String(formData.get("member_id") ?? "").trim();
-  const name = String(formData.get("name") ?? "").trim();
-  const gender = String(formData.get("gender") ?? "").trim();
-  const targetSessions = Number(formData.get("target_sessions") ?? 0);
-  const targetMinutes = Number(formData.get("target_minutes") ?? 0);
-  const overallGoalAchieved = parseOverallGoalAchieved(formData.get("overall_goal_achieved"));
-  const settlementFields = getSettlementFields(formData, overallGoalAchieved);
-  const activityStartDate = parseOptionalDate(formData.get("activity_start_date"));
-
-  if (!memberId) {
-    throw new Error("수정할 회원 정보가 없습니다.");
-  }
-
-  if (!name) {
-    throw new Error("회원 이름은 필수입니다.");
-  }
-
-  if (!gender || !["M", "F"].includes(gender)) {
-    throw new Error("성별은 M/F 값으로 입력해야 합니다.");
-  }
-
-  if (!Number.isFinite(targetSessions) || targetSessions <= 0) {
-    throw new Error("목표 회차를 올바르게 입력하세요.");
-  }
-
-  if (!Number.isFinite(targetMinutes) || targetMinutes < 0) {
-    throw new Error("기본 운동 시간을 올바르게 입력하세요.");
-  }
-
-  const supabase = createSupabaseAdmin();
-
-  const { error: memberError } = await supabase
-    .from("members")
-    .update({
-      name,
-      gender,
-      overall_goal_achieved: overallGoalAchieved,
-      activity_start_date: activityStartDate,
-      ...settlementFields,
-    })
-    .eq("id", memberId);
-
-  if (memberError) {
-    throwSupabaseError("회원 정보 수정 (집계 시작일 스키마 확인)", memberError);
-  }
-
-  await saveFixedWeeklyGoal(supabase, memberId, targetSessions, targetMinutes);
-
-  revalidatePath("/members");
-  revalidatePath(`/members/${memberId}/edit`);
-  revalidatePath("/");
-  revalidatePath("/penalty-documents");
-}
-
-export async function createMemberWithGoalAction(
-  _prevState: MemberActionState,
-  formData: FormData,
-): Promise<MemberActionState> {
-  try {
-    await createMemberWithGoal(formData);
-    return memberSuccess("회원 등록이 완료되었습니다.");
+    refreshMembers();
+    const failed = results.filter(result => result.status === "failed").length;
+    return { ok: failed === 0, message: failed ? `${failed}명은 저장 결과를 확인하지 못했습니다. 남은 회원을 확인하고 다시 등록해 주세요.` : "", submittedAt: Date.now(), results };
   } catch (error) {
-    return memberFailure(
-      error instanceof Error ? error.message : "회원 등록 중 오류가 발생했습니다.",
-    );
-  }
-}
-
-export async function updateMemberWithGoalAction(
-  _prevState: MemberActionState,
-  formData: FormData,
-): Promise<MemberActionState> {
-  try {
-    await updateMemberWithGoal(formData);
-    return memberSuccess("회원 정보가 저장되었습니다.");
-  } catch (error) {
-    return memberFailure(
-      error instanceof Error ? error.message : "회원 저장 중 오류가 발생했습니다.",
-    );
+    return { ...failure(error), results };
   }
 }

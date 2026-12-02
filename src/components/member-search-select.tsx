@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import Select from "react-select";
 
 import { selectStyles, type SelectOption } from "@/components/select-styles";
@@ -26,6 +26,7 @@ export function MemberSearchSelect({
   selectedValue,
   onValueChange,
 }: MemberSearchSelectProps) {
+  const selectId = useId();
   const [internalSelected, setInternalSelected] = useState<SelectOption | null>(null);
 
   const options = useMemo<SelectOption[]>(
@@ -42,9 +43,11 @@ export function MemberSearchSelect({
   }, [internalSelected, options, selectedValue]);
 
   return (
-    <label>
+    <label htmlFor={`${selectId}-input`}>
       {label}
       <Select
+        instanceId={selectId}
+        inputId={`${selectId}-input`}
         classNamePrefix="member-select"
         options={options}
         value={selected}

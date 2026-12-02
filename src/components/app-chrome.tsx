@@ -23,7 +23,9 @@ type AppChromeProps = {
 export default function AppChrome({ children }: AppChromeProps) {
   const pathname = usePathname();
   const isLoginPage = pathname === "/login";
-  const routeMeta = pathname.startsWith("/members")
+  const routeMeta = pathname.startsWith("/operation-periods")
+    ? { eyebrow: "Schedule", title: "운영 기간 관리" }
+    : pathname.startsWith("/members")
     ? { eyebrow: "People", title: "회원 관리" }
     : pathname.startsWith("/workout-records")
       ? { eyebrow: "Records", title: "인증 기록" }
@@ -57,7 +59,7 @@ export default function AppChrome({ children }: AppChromeProps) {
           <p className="sidebar-footnote">건강한 루틴을 더 간결하게</p>
         </aside>
 
-        <section className="main-area">
+        <section className={`main-area${pathname === "/" ? " is-dashboard" : ""}`}>
           <header className="mobile-topbar">
             <Sheet>
               <SheetTrigger
@@ -65,7 +67,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                   <Button
                     variant="outline"
                     size="icon"
-                    className="mobile-menu-trigger"
                     aria-label="메뉴 열기"
                   />
                 }
@@ -91,9 +92,9 @@ export default function AppChrome({ children }: AppChromeProps) {
                     closeOnSelect
                   />
                   <form action="/auth/logout" method="post" className="mobile-logout-form">
-                    <button className="logout-btn mobile-logout-btn" type="submit">
+                    <Button variant="outline" className="mobile-logout-action" type="submit">
                       로그아웃
-                    </button>
+                    </Button>
                   </form>
                 </div>
               </SheetContent>
@@ -117,9 +118,9 @@ export default function AppChrome({ children }: AppChromeProps) {
                 ADMIN
               </span>
               <form action="/auth/logout" method="post">
-                <button className="logout-btn" type="submit">
+                <Button variant="outline" size="sm" type="submit">
                   로그아웃
-                </button>
+                </Button>
               </form>
             </div>
           </header>

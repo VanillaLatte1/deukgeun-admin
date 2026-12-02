@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 
-import { getCurrentWeekStart } from "@/lib/data";
+import { listParticipations } from "@/lib/data";
+import { requireAdmin } from "@/lib/require-admin";
+import { isValidYmd, weekStartForDate, addDays } from "@/lib/calendar";
+import { participatesInWeek } from "@/lib/participation";
 import { createSupabaseAdmin } from "@/lib/supabase-server";
 import { getWorkoutPolicy, toWorkoutType } from "@/lib/workout-policy";
 
@@ -90,6 +93,7 @@ export async function createWorkoutSession(
   formData: FormData,
 ): Promise<WorkoutActionState> {
   try {
+    await requireAdmin();
     const memberId = String(formData.get("member_id") ?? "").trim();
     const workoutDate = String(formData.get("workout_date") ?? "").trim();
     const sessionNo = normalizeSessionNo(formData.get("session_no"));
@@ -99,20 +103,20 @@ export async function createWorkoutSession(
     const startImage = formData.get("start_image") as File | null;
     const endImage = formData.get("end_image") as File | null;
 
-    if (!memberId || !workoutDate) {
+    if (!memberId || !isValidYmd(workoutDate)) {
       return failure("회원과 운동 날짜는 필수입니다.");
     }
 
+    const participations = await listParticipations();
+    if (!participations.some(p => p.member_id === memberId && participatesInWeek(p, weekStartForDate(workoutDate)))) return failure("해당 주차에 참여가 확정된 회원만 인증을 등록할 수 있습니다.");
     const inputError = validateWorkoutInput(exerciseType, durationMinutes);
     if (inputError) {
       return inputError;
     }
 
     const supabase = createSupabaseAdmin();
-    const weekStart = getCurrentWeekStart(new Date(workoutDate));
-    const weekEndDate = new Date(weekStart);
-    weekEndDate.setDate(weekEndDate.getDate() + 7);
-    const weekEnd = weekEndDate.toISOString().slice(0, 10);
+    const weekStart = weekStartForDate(workoutDate);
+    const weekEnd = addDays(weekStart, 7);
 
     const { data: existingSessions, error: existingSessionError } = await supabase
       .from("workout_sessions")
@@ -169,6 +173,7 @@ export async function updateWorkoutSession(
   formData: FormData,
 ): Promise<WorkoutActionState> {
   try {
+    await requireAdmin();
     const id = String(formData.get("id") ?? "").trim();
     const workoutDate = String(formData.get("workout_date") ?? "").trim();
     const requestedSessionNo = Number(formData.get("session_no"));
@@ -178,19 +183,23 @@ export async function updateWorkoutSession(
     const startImage = formData.get("start_image") as File | null;
     const endImage = formData.get("end_image") as File | null;
 
-    if (!id || !workoutDate || !Number.isFinite(inputDurationMinutes)) {
+    if (!id || !isValidYmd(workoutDate) || !Number.isFinite(inputDurationMinutes)) {
       return failure("수정 값이 올바르지 않습니다.");
     }
 
     const supabase = createSupabaseAdmin();
     const { data: session, error: sessionError } = await supabase
       .from("workout_sessions")
-      .select("member_id, exercise_type, start_image_path, end_image_path, session_no")
+      .select("member_id, workout_date, exercise_type, start_image_path, end_image_path, session_no")
       .eq("id", id)
       .single();
 
     if (sessionError || !session) {
       throw sessionError ?? new Error("수정할 인증 내역을 찾을 수 없습니다.");
+    }
+    if (workoutDate !== session.workout_date) {
+      const participations = await listParticipations();
+      if (!participations.some(p => p.member_id === session.member_id && participatesInWeek(p, weekStartForDate(workoutDate)))) return failure("변경할 주차에 참여가 확정되어 있지 않습니다.");
     }
     const sessionNo = requestedSessionNo === session.session_no && requestedSessionNo > 5
       ? session.session_no
@@ -206,10 +215,8 @@ export async function updateWorkoutSession(
       return failure(`${policy.label}은 최소 ${policy.minimumValidMinutes}분 이상이어야 합니다.`);
     }
 
-    const weekStart = getCurrentWeekStart(new Date(workoutDate));
-    const weekEndDate = new Date(weekStart);
-    weekEndDate.setDate(weekEndDate.getDate() + 7);
-    const weekEnd = weekEndDate.toISOString().slice(0, 10);
+    const weekStart = weekStartForDate(workoutDate);
+    const weekEnd = addDays(weekStart, 7);
     const { data: duplicateSessions, error: duplicateError } = await supabase
       .from("workout_sessions")
       .select("id")
@@ -279,6 +286,7 @@ export async function deleteWorkoutSession(
   formData: FormData,
 ): Promise<WorkoutActionState> {
   try {
+    await requireAdmin();
     const id = String(formData.get("id") ?? "").trim();
     if (!id) {
       return failure("삭제 대상이 없습니다.");

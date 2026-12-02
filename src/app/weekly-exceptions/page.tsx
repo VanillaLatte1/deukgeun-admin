@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { CalendarX2 } from "lucide-react";
 
 import { WeeklyExceptionManager } from "@/components/weekly-exception-manager";
 import { SupabaseRequiredPanel } from "@/components/supabase-required-panel";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import {
   COMMUNITY_START_WEEK,
   getCurrentWeekStart,
@@ -89,7 +88,7 @@ export default async function WeeklyExceptionsPage({ searchParams }: WeeklyExcep
         </div>
       </section>
 
-      <section className="panel admin-detail-panel">
+      <section className="panel admin-detail-panel filter-panel">
         <div className="admin-detail-form">
           <div className="admin-form-section-head">
             <div className="admin-form-section-title-row">
@@ -110,7 +109,7 @@ export default async function WeeklyExceptionsPage({ searchParams }: WeeklyExcep
               </select>
             </label>
             <div className="admin-form-actions admin-form-actions-inline">
-              <Button type="submit" className="inline-btn form-action-button">
+              <Button type="submit">
                 주차 변경
               </Button>
             </div>
@@ -118,14 +117,14 @@ export default async function WeeklyExceptionsPage({ searchParams }: WeeklyExcep
 
           <div className="week-chip-list compact-week-chip-list" aria-label="최근 주차 바로가기">
             {recentWeeks.map((weekStart) => (
-              <Link
+              <ButtonLink size="sm"
                 key={weekStart}
                 href={`/weekly-exceptions?week=${weekStart}`}
-                className={`week-chip ${weekStart === selectedWeek ? "active" : ""}`}
+                variant={weekStart === selectedWeek ? "secondary" : "outline"}
                 aria-current={weekStart === selectedWeek ? "page" : undefined}
               >
                 {weekStart}
-              </Link>
+              </ButtonLink>
             ))}
           </div>
         </div>

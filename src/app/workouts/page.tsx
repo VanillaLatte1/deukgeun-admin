@@ -3,12 +3,13 @@ import { ClipboardCheck } from "lucide-react";
 import { SupabaseRequiredPanel } from "@/components/supabase-required-panel";
 import { WorkoutEntryForm } from "@/components/workout-entry-form";
 import {
-  getCurrentWeekStart,
+  getWorkoutWeekData,
+  listParticipations,
   listMembers,
-  listWeeklyExceptions,
-  listWorkoutSessionSlots,
 } from "@/lib/data";
+import { todayYmd, weekStartForDate } from "@/lib/calendar";
 import { isSupabaseReady } from "@/lib/supabase-server";
+import { listOperationPeriods } from "@/lib/operation-periods-server";
 
 export const dynamic = "force-dynamic";
 
@@ -17,16 +18,16 @@ export default async function WorkoutsPage() {
     return <SupabaseRequiredPanel showEnvGuide={false} />;
   }
 
-  const defaultWorkoutDate = new Date().toISOString().slice(0, 10);
-  const currentWeekStart = getCurrentWeekStart();
-  const [members, existingSessionSlots, weeklyExceptions] = await Promise.all([
+  const defaultWorkoutDate = todayYmd();
+  const [members, initialWeekData, participations, periods] = await Promise.all([
     listMembers(),
-    listWorkoutSessionSlots(),
-    listWeeklyExceptions(currentWeekStart),
+    getWorkoutWeekData(weekStartForDate(defaultWorkoutDate)),
+    listParticipations(),
+    listOperationPeriods(),
   ]);
 
   return (
-    <div className="page-stack">
+    <div className="page-stack form-page">
       <section className="panel panel-highlight">
         <div className="section-head members-form-head">
           <div>
@@ -42,10 +43,11 @@ export default async function WorkoutsPage() {
 
       <section className="panel admin-detail-panel">
         <WorkoutEntryForm
+          periods={periods}
           members={members}
           defaultWorkoutDate={defaultWorkoutDate}
-          existingSessionSlots={existingSessionSlots}
-          excusedMemberIds={weeklyExceptions.map((item) => item.member_id)}
+          initialWeekData={initialWeekData}
+          participations={participations.map(({member_id,year,half,status,starts_at,ends_at}) => ({member_id,year,half,status,starts_at,ends_at}))}
         />
       </section>
     </div>

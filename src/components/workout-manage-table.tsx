@@ -155,12 +155,13 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
                   </td>
                   <td>
                     <div className="row-actions">
-                      <Button type="button" variant="outline" onClick={() => openEditor(workout)}>
+                      <Button type="button" variant="outline" size="sm" onClick={() => openEditor(workout)}>
                         수정
                       </Button>
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="destructive"
+                        size="sm"
                         onClick={() => { setDeleteOpenedAt(deleteState.submittedAt); setDeleteTargetId(workout.id); }}
                       >
                         삭제
@@ -247,7 +248,7 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
               />
             </label>
 
-            <label>
+            <label className="span-2">
               메모(선택)
               <textarea name="notes" rows={3} defaultValue={editingWorkout.notes ?? ""} />
             </label>
@@ -316,7 +317,7 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
               이미지 교체 버튼을 누르지 않으면 기존 이미지가 유지됩니다. 같은 주간에 동일 회차가 있으면 저장되지 않습니다.
             </p>
 
-            <Button type="submit" disabled={updatePending}>
+            <Button type="submit" size="lg" disabled={updatePending}>
               {updatePending ? "수정 중..." : "수정 저장"}
             </Button>
           </form>
@@ -329,6 +330,8 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
         description="정말 이 인증을 삭제할까요? 삭제 후에는 복구할 수 없습니다."
         onClose={() => setDeleteTargetId(null)}
         confirmLabel={isDeleting ? "삭제 중..." : "삭제"}
+        confirmVariant="destructive"
+        confirmDisabled={isDeleting}
         onConfirm={() => {
           if (!deleteTargetId || isDeleting) return;
           startDeleteTransition(async () => {

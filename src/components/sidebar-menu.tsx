@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarX2,
+  CalendarDays,
   ClipboardCheck,
   ClipboardList,
   FileText,
@@ -25,6 +26,7 @@ const menus = [
     title: "회원/목표 관리",
     icon: UsersRound,
   },
+  { href: "/operation-periods", title: "운영 기간 관리", icon: CalendarDays },
   {
     href: "/workouts",
     title: "운동 인증 등록",
@@ -54,6 +56,13 @@ type SidebarMenuProps = {
   closeOnSelect?: boolean;
 };
 
+function NavigationPending() {
+  const { pending } = useLinkStatus();
+  return <span className="sr-only" role="status" data-navigation-pending={pending || undefined}>
+    {pending ? "이동 중" : null}
+  </span>;
+}
+
 export default function SidebarMenu({
   className,
   itemClassName,
@@ -72,6 +81,7 @@ export default function SidebarMenu({
         const linkClassName = cn("menu-card", isActive && "active", itemClassName);
         const linkBody = (
           <>
+            <NavigationPending />
             <span className="menu-icon-wrap">
               <Icon size={18} />
             </span>
@@ -91,6 +101,7 @@ export default function SidebarMenu({
               render={<Link href={menu.href} />}
               className={linkClassName}
               aria-label={menu.title}
+              aria-current={isActive ? "page" : undefined}
               title={menu.title}
             >
               {linkBody}
@@ -104,6 +115,7 @@ export default function SidebarMenu({
             href={menu.href}
             className={linkClassName}
             aria-label={menu.title}
+            aria-current={isActive ? "page" : undefined}
             title={menu.title}
           >
             {linkBody}

@@ -1,5 +1,7 @@
 "use server";
 
+import { requireAdmin } from "@/lib/require-admin";
+import { isValidYmd, weekStartForDate } from "@/lib/calendar";
 import { revalidatePath } from "next/cache";
 
 import { createSupabaseAdmin } from "@/lib/supabase-server";
@@ -46,11 +48,12 @@ export async function upsertWeeklyExceptionAction(
   formData: FormData,
 ): Promise<WeeklyExceptionActionState> {
   try {
+    await requireAdmin();
     const memberId = String(formData.get("member_id") ?? "").trim();
     const weekStart = String(formData.get("week_start") ?? "").trim();
     const reason = String(formData.get("reason") ?? "").trim();
 
-    if (!memberId || !weekStart) {
+    if (!memberId || !isValidYmd(weekStart) || weekStartForDate(weekStart) !== weekStart) {
       return failure("회원과 주차는 필수입니다.");
     }
 
@@ -82,10 +85,11 @@ export async function deleteWeeklyExceptionAction(
   formData: FormData,
 ): Promise<WeeklyExceptionActionState> {
   try {
+    await requireAdmin();
     const memberId = String(formData.get("member_id") ?? "").trim();
     const weekStart = String(formData.get("week_start") ?? "").trim();
 
-    if (!memberId || !weekStart) {
+    if (!memberId || !isValidYmd(weekStart) || weekStartForDate(weekStart) !== weekStart) {
       return failure("해제 대상 정보가 부족합니다.");
     }
 

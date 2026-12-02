@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 
 type MemberRow = {
   id: string;
@@ -14,14 +13,17 @@ type MemberRow = {
   targetSessionsLabel: string;
   targetMinutesLabel: string;
   createdAtLabel: string;
+  participationStatus: string;
+  hasParticipation: boolean;
 };
 
 type MembersTableProps = {
   members: MemberRow[];
   settlementPeriodLabel: string;
+  periodQuery: string;
 };
 
-export function MembersTable({ members, settlementPeriodLabel }: MembersTableProps) {
+export function MembersTable({ members, settlementPeriodLabel, periodQuery }: MembersTableProps) {
   const router = useRouter();
 
   return (
@@ -35,7 +37,7 @@ export function MembersTable({ members, settlementPeriodLabel }: MembersTablePro
             <th>{settlementPeriodLabel} 정산</th>
             <th>주간 목표 횟수</th>
             <th>기본 운동 시간(분)</th>
-            <th>등록일</th>
+            <th>참여 기간</th>
             <th>액션</th>
           </tr>
         </thead>
@@ -44,17 +46,18 @@ export function MembersTable({ members, settlementPeriodLabel }: MembersTablePro
             <tr
               key={member.id}
               className="clickable-row"
-              onClick={() => router.push(`/members/${member.id}/edit`)}
+              onClick={() => router.push(`/members/${member.id}/edit?${periodQuery}`)}
               onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();
-                  router.push(`/members/${member.id}/edit`);
+                  router.push(`/members/${member.id}/edit?${periodQuery}`);
                 }
               }}
               tabIndex={0}
               aria-label={`${member.name} 회원 정보 수정`}
             >
-              <td>{member.name}</td>
+              <td>{member.name}<br /><small>{member.participationStatus}</small></td>
               <td>{member.genderLabel}</td>
               <td>{member.finalGoalStatusLabel}</td>
               <td>{member.settlementLabel}</td>
@@ -63,14 +66,12 @@ export function MembersTable({ members, settlementPeriodLabel }: MembersTablePro
               <td>{member.createdAtLabel}</td>
               <td onClick={(event) => event.stopPropagation()}>
                 <div className="row-actions">
-                  <Button
-                    variant="outline"
-                    className="table-action-button"
-                    nativeButton={false}
-                    render={<Link href={`/penalty-documents?member=${member.id}`} />}
-                  >
+                  <ButtonLink size="sm" href={`/members/${member.id}/edit?${periodQuery}`}>
+                    {member.hasParticipation ? "수정" : "목표 설정"}
+                  </ButtonLink>
+                  {member.hasParticipation && <ButtonLink size="sm" href={`/penalty-documents?member=${member.id}&${periodQuery}`}>
                     문서 출력
-                  </Button>
+                  </ButtonLink>}
                 </div>
               </td>
             </tr>
