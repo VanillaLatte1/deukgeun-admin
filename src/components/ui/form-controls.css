@@ -20,6 +20,7 @@ input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type=
   font-size: var(--control-font-size);
   font-weight: 400;
   box-shadow: none;
+  transition: border-color var(--dur-micro), background-color var(--dur-micro);
 }
 textarea { line-height: 1.6; }
 input:not([aria-hidden="true"]):not([role="combobox"]):hover, :is(textarea, .member-form-grid textarea, .admin-form-grid textarea):hover { border-color: var(--hm-input-border); }
@@ -36,6 +37,7 @@ input:disabled, textarea:disabled { opacity: .5; cursor: not-allowed; }
   padding: var(--control-padding); border: 1px solid var(--control-border); border-radius: var(--control-radius);
   background: var(--hm-surface); color: var(--hm-ink);
   font: inherit; font-size: var(--control-font-size); font-weight: 600; line-height: 1.4; text-align: left; cursor: pointer;
+  transition: border-color var(--dur-micro), background-color var(--dur-micro);
 }
 .app-select-trigger:hover, .app-select-trigger[data-popup-open] { border-color: var(--hm-input-border); background: var(--hm-pale); }
 .app-select-trigger:focus-visible { outline: 3px solid var(--hm-focus); outline-offset: 2px; }
@@ -87,4 +89,27 @@ input:disabled, textarea:disabled { opacity: .5; cursor: not-allowed; }
   font-size: 13px; font-weight: 400; line-height: 1.6; overflow-wrap: anywhere;
 }
 .help-tooltip-popup p { margin: 0; }
+
+/* Base UI keeps these surfaces mounted through their closing transition. */
+:is(.app-select-popup, .operation-period-popup, .period-year-popup, .help-tooltip-popup, .weekly-streak-popup) {
+  opacity: 1;
+  transform: none;
+  transform-origin: var(--transform-origin, top center);
+  transition: opacity var(--dur-micro) var(--ease-out), transform var(--dur-short) var(--ease-out);
+}
+:is(.app-select-popup, .operation-period-popup, .period-year-popup, .help-tooltip-popup, .weekly-streak-popup):is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  transform: translateY(var(--motion-enter-distance)) scale(var(--motion-press-scale));
+}
+.app-select-trigger .lucide-chevron-down,
+.app-button[aria-haspopup] .lucide-chevron-down { transition: transform var(--dur-short) var(--ease-out); }
+.app-select-trigger[data-popup-open] .lucide-chevron-down,
+.app-button[aria-expanded="true"] .lucide-chevron-down { transform: rotate(180deg); }
+.app-select-option { transition: background-color var(--dur-micro), color var(--dur-micro); }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.app-select-popup, .operation-period-popup, .period-year-popup, .help-tooltip-popup, .weekly-streak-popup),
+  .app-select-trigger .lucide-chevron-down,
+  .app-button[aria-haspopup] .lucide-chevron-down { transition: none; transform: none !important; }
+}
 @media print { .help-tooltip-trigger, .help-tooltip-positioner { display: none !important; } }

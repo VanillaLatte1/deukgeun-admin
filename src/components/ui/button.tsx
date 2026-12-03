@@ -2,7 +2,7 @@
 
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/utils";
@@ -39,8 +39,17 @@ function Button({ className, variant = "default", size = "default", ...props }: 
 }
 
 // Navigation keeps native link semantics, including modifier-click/open in new tab.
-function ButtonLink({ className, variant = "outline", size = "default", ...props }: ComponentProps<typeof Link> & ButtonAppearance) {
-  return <Link data-slot="button" className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+function LinkPending() {
+  const { pending } = useLinkStatus();
+  return <span className="app-button-pending" data-link-pending={pending || undefined} role="status">
+    <span className="sr-only">{pending ? "이동 중" : null}</span>
+  </span>;
+}
+
+function ButtonLink({ className, variant = "outline", size = "default", children, ...props }: ComponentProps<typeof Link> & ButtonAppearance) {
+  return <Link data-slot="button" className={cn(buttonVariants({ variant, size }), className)} {...props}>
+    {children}<LinkPending />
+  </Link>;
 }
 
 export { Button, ButtonLink, buttonVariants };

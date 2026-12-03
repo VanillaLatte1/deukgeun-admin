@@ -216,6 +216,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .weekly-chart-day > small { font-size: 9px; color: var(--hm-secondary); }
 .weekly-bar-track { min-height: 42px; flex: 1; width: 100%; max-width: 28px; display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 1px solid var(--hm-border); }
 .weekly-bar-track span { background: #a5ceb5; border-radius: 3px 3px 0 0; min-height: 0; }
+.weekly-bar-track span { transform-origin: bottom; animation: chart-bar-enter var(--dur-long) var(--ease-out); transition: background-color var(--dur-micro); }
+@keyframes chart-bar-enter { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .weekly-bar-track span { animation: none; } }
 .weekly-chart-day.is-today .weekly-bar-track span, .weekly-chart-day:hover .weekly-bar-track span { background: #2a7c50; }
 .weekly-activity-note { display: flex; flex-wrap: wrap; gap: 2px 10px; border-top: 1px solid var(--hm-soft-border); padding: 8px 16px; color: var(--hm-secondary); font-size: 10px; line-height: 1.5; }
 .weekly-chart-empty { flex: 1; min-height: 100px; display: grid; place-items: center; color: var(--hm-secondary); font-size: 12px; }

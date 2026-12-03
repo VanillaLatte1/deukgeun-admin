@@ -127,7 +127,7 @@ body {
   border-radius: 12px;
   color: rgba(255, 255, 255, 0.72);
   font-size: 14px;
-  transition: none;
+  transition: background-color var(--dur-micro), color var(--dur-micro), box-shadow var(--dur-short);
 }
 
 .menu-card > .sr-only {
@@ -138,6 +138,25 @@ body {
   transform: none;
   color: #fff;
   background: rgba(255, 255, 255, 0.09);
+}
+
+.menu-icon-wrap {
+  transition: transform var(--dur-short) var(--ease-out), background-color var(--dur-micro), color var(--dur-micro);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .menu-card:hover .menu-icon-wrap { transform: translateX(2px); }
+}
+
+.menu-card:has([data-navigation-pending])::after {
+  content: "";
+  position: absolute;
+  inset: auto 12px 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: left;
+  animation: navigation-progress var(--dur-loading) var(--ease-out) infinite alternate;
 }
 
 :where(.menu-list:not(:has([data-navigation-pending]))) .menu-card.active,
@@ -1393,6 +1412,22 @@ body.member-transfer-dragging, body.member-transfer-dragging * { cursor: grabbin
 .route-loading-placeholder > div { height: 28px; border-radius: 8px; background: #eef3ef; }
 .route-loading-placeholder > div:first-child { width: 40%; }
 .route-loading-placeholder > div:last-child { width: 70%; }
+.route-loading-placeholder > div { animation: loading-pulse var(--dur-loading) ease-in-out infinite; }
+.route-loading-placeholder > div:nth-child(2) { animation-delay: var(--dur-micro); }
+.route-loading-placeholder > div:nth-child(3) { animation-delay: var(--dur-short); }
+
+.table tbody td { transition: background-color var(--dur-micro); }
+.participation-period-filter, .penalty-filter-form { position: relative; }
+:is(.participation-period-filter, .penalty-filter-form)[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--hm-green);
+  transform-origin: left;
+  animation: navigation-progress var(--dur-loading) var(--ease-out) infinite alternate;
+}
 .member-form-actions { flex-wrap: wrap; align-items: center; gap: 12px; }
 #participation { scroll-margin-top: 20px; }
 .participation-guidance { padding: 14px 16px; border: 1px solid #e4d8bb; border-radius: 12px; background: #fffbf1; color: #6d5428; font-size: 14px; line-height: 1.6; }
@@ -1408,6 +1443,9 @@ body.member-transfer-dragging, body.member-transfer-dragging * { cursor: grabbin
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  .route-loading-placeholder > div,
+  .menu-card:has([data-navigation-pending])::after,
+  :is(.participation-period-filter, .penalty-filter-form)[aria-busy="true"]::after { animation: none; }
 }
 
 @media print {

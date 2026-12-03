@@ -244,6 +244,26 @@ a {
   min-width: 0;
 }
 
+/* Animate resolved page content too, after the loading boundary is replaced. */
+.route-fade-in > :not(.route-loading) {
+  animation: route-enter var(--dur-short) var(--ease-out);
+}
+
+@keyframes route-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes loading-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@keyframes navigation-progress {
+  from { transform: scaleX(0.2); }
+  to { transform: scaleX(1); }
+}
+
 .page-stack {
   display: grid;
   gap: 14px;
@@ -2942,40 +2962,38 @@ textarea:focus {
   }
 }
 
-@keyframes modal-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes modal-pop-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 .modal-backdrop {
-  animation: modal-fade-in 0.18s ease-out;
+  opacity: 1;
+  transition: opacity var(--dur-short) var(--ease-out);
 }
 
 .modal-panel {
   transform-origin: center;
-  animation: modal-pop-in 0.22s ease-out;
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--dur-short) var(--ease-out), transform var(--dur-short) var(--ease-out);
 }
 
+.modal-backdrop:is([data-starting-style], [data-ending-style]),
+.modal-panel:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.modal-panel:is([data-starting-style], [data-ending-style]) {
+  transform: translateY(var(--motion-enter-distance)) scale(var(--motion-press-scale));
+}
+
+/* Some forms clear their selected record on close. Hide before that content collapses. */
+.modal-panel[data-ending-style] { visibility: hidden; }
+
 @media (prefers-reduced-motion: reduce) {
-  .modal-backdrop,
-  .modal-panel {
-    animation: none;
-  }
+  .route-fade-in > * { animation: none; }
+  .modal-backdrop, .modal-panel { transition: none; }
+  .modal-panel:is([data-starting-style], [data-ending-style]) { transform: none; }
+}
+
+@media print {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 .split-right-stack {

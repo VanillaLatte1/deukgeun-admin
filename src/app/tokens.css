@@ -48,6 +48,9 @@
   --dur-micro: 120ms;
   --dur-short: 220ms;
   --dur-long: 420ms;
+  --dur-loading: 1200ms;
+  --motion-enter-distance: 6px;
+  --motion-press-scale: 0.98;
   --container: 1440px;
   --gutter: 64px;
   --gap-columns: 32px;

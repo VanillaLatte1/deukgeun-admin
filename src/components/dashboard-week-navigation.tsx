@@ -40,7 +40,10 @@ export function DashboardWeekNavigation({ period, periods, weeks, selectedWeek, 
 
   const scrollWeeks = (direction: number) => {
     const tabs = tabsRef.current;
-    if (tabs) tabs.scrollBy({ left: direction * Math.max(160, tabs.clientWidth * .75), behavior: "smooth" });
+    if (tabs) tabs.scrollBy({
+      left: direction * Math.max(160, tabs.clientWidth * .75),
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
   };
 
   return <>
