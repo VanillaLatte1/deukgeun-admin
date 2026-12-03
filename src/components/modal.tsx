@@ -2,7 +2,7 @@
 
 import { X } from "lucide-react";
 import { Dialog } from "@base-ui/react/dialog";
-import { type ReactNode } from "react";
+import { type ReactNode, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 
@@ -21,6 +21,7 @@ type ModalProps = {
   children?: ReactNode;
   size?: ModalSize;
   showDefaultActions?: boolean;
+  finalFocus?: RefObject<HTMLElement | null>;
 };
 
 export function Modal({
@@ -36,13 +37,14 @@ export function Modal({
   children,
   size = "md",
   showDefaultActions = true,
+  finalFocus,
 }: ModalProps) {
   return (
     <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="modal-backdrop" />
         <div className="modal-positioner">
-      <Dialog.Popup className={`modal-panel modal-panel-${size}`}>
+      <Dialog.Popup className={`modal-panel modal-panel-${size}`} finalFocus={finalFocus}>
         <div className="modal-head">
           <Dialog.Title render={<h3 />}>{title}</Dialog.Title>
           <Button
@@ -74,4 +76,12 @@ export function Modal({
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+export function NoticeModal({ open, title, description, onClose, finalFocus }: Pick<ModalProps, "open" | "title" | "description" | "onClose" | "finalFocus">) {
+  return <Modal open={open} title={title} description={description} onClose={onClose} finalFocus={finalFocus} showDefaultActions={false}>
+    <div className="modal-actions">
+      <Button type="button" onClick={onClose}>확인</Button>
+    </div>
+  </Modal>;
 }

@@ -7,7 +7,8 @@ import { requireAdmin } from "@/lib/require-admin";
 import { isValidYmd, weekStartForDate, addDays } from "@/lib/calendar";
 import { participatesInWeek } from "@/lib/participation";
 import { createSupabaseAdmin } from "@/lib/supabase-server";
-import { getWorkoutPolicy, toWorkoutType } from "@/lib/workout-policy";
+import { getWorkoutPolicy, nextWorkoutSessionNo, toWorkoutType } from "@/lib/workout-policy";
+import { readAllRows } from "@/lib/read-all-rows";
 
 export type WorkoutActionState = {
   ok: boolean;
@@ -96,15 +97,17 @@ export async function createWorkoutSession(
     await requireAdmin();
     const memberId = String(formData.get("member_id") ?? "").trim();
     const workoutDate = String(formData.get("workout_date") ?? "").trim();
-    const sessionNo = normalizeSessionNo(formData.get("session_no"));
+    const requestedSessionNo = Number(formData.get("session_no"));
     const exerciseType = toWorkoutType(String(formData.get("exercise_type") ?? ""));
     const durationMinutes = Number(formData.get("duration_minutes") ?? 0);
-    const notes = String(formData.get("notes") ?? "").trim();
     const startImage = formData.get("start_image") as File | null;
     const endImage = formData.get("end_image") as File | null;
 
     if (!memberId || !isValidYmd(workoutDate)) {
       return failure("회원과 운동 날짜는 필수입니다.");
+    }
+    if (!Number.isInteger(requestedSessionNo) || requestedSessionNo < 1 || requestedSessionNo > 5) {
+      return failure("등록할 회차를 확인해 주세요.");
     }
 
     const participations = await listParticipations();
@@ -118,21 +121,24 @@ export async function createWorkoutSession(
     const weekStart = weekStartForDate(workoutDate);
     const weekEnd = addDays(weekStart, 7);
 
-    const { data: existingSessions, error: existingSessionError } = await supabase
+    const existingSessions = await readAllRows<{ session_no: number }>((from, to) => supabase
       .from("workout_sessions")
-      .select("id, workout_date")
+      .select("session_no")
       .eq("member_id", memberId)
-      .eq("session_no", sessionNo)
       .gte("workout_date", weekStart)
-      .lt("workout_date", weekEnd);
+      .lt("workout_date", weekEnd)
+      .order("id")
+      .range(from, to));
 
-    if (existingSessionError) {
-      throw existingSessionError;
+    const takenSessions = new Set(existingSessions.map(session => session.session_no));
+    const allSessionsTaken = nextWorkoutSessionNo(takenSessions) === null;
+    if (allSessionsTaken || takenSessions.has(requestedSessionNo)) {
+      revalidatePath("/workouts");
+      return failure(allSessionsTaken
+        ? "이번 주 1~5회차 인증이 모두 등록되어 있습니다."
+        : "등록된 회차가 변경되었습니다. 갱신된 회차를 확인한 뒤 다시 등록해 주세요.");
     }
-
-    if ((existingSessions ?? []).length > 0) {
-      return failure("선택한 회원은 해당 주간/회차 인증이 이미 등록되어 있습니다.");
-    }
+    const sessionNo = requestedSessionNo;
 
     const bucket = "workout-proofs";
     const policy = getWorkoutPolicy(exerciseType);
@@ -153,7 +159,6 @@ export async function createWorkoutSession(
       duration_minutes: durationMinutes,
       start_image_path: startPath,
       end_image_path: endPath,
-      notes: notes || null,
       created_by: "admin",
     });
 

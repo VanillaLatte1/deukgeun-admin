@@ -1,0 +1,32 @@
+/* All status, count and supporting-label badges share this appearance. */
+.app-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid;
+  border-radius: 999px;
+  font-weight: 600;
+  font-style: normal;
+  line-height: 1.4;
+  vertical-align: middle;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+.app-badge--md { min-height: 28px; padding: 4px 9px; font-size: 13px; }
+.app-badge--sm { min-height: 22px; padding: 2px 6px; font-size: 11px; }
+.app-badge--neutral { background: #f1f4f2; border-color: #dce3de; color: #4d5e54; }
+.app-badge--success { background: #e5f4eb; border-color: #badfc9; color: #1e6540; }
+.app-badge--warning { background: #fff5dc; border-color: #ecd8a4; color: #7c5a11; }
+.app-badge--info { background: #eaf1ff; border-color: #c8d9f6; color: #30598c; }
+.app-badge > svg { width: 14px; height: 14px; flex-shrink: 0; }
+.app-badge--sm > svg { width: 12px; height: 12px; }
+@media print { .app-badge { box-shadow: none; break-inside: avoid; } }

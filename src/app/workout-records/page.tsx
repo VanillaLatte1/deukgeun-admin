@@ -1,75 +1,33 @@
-import { CalendarDays, ClipboardList, RotateCcw } from "lucide-react";
+import { Select } from "@/components/ui/select";
+import { ClipboardList, RotateCcw } from "lucide-react";
 
+import { OperationPeriodEmpty } from "@/components/operation-period-empty";
+import { OperationWeekFilter } from "@/components/operation-week-filter";
 import { SupabaseRequiredPanel } from "@/components/supabase-required-panel";
 import { WorkoutManageTable } from "@/components/workout-manage-table";
 import { Button, ButtonLink } from "@/components/ui/button";
-import {
-  COMMUNITY_START_WEEK,
-  getCurrentWeekStart,
-  getWorkoutRecordsData,
-} from "@/lib/data";
+import { getWorkoutRecordsData } from "@/lib/data";
+import { listOperationPeriods } from "@/lib/operation-periods-server";
+import { selectOperationWeek, type OperationWeekParams } from "@/lib/operation-week";
 import { isSupabaseReady } from "@/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
 
 type WorkoutRecordsPageProps = {
-  searchParams?: Promise<{ week?: string | string[]; member?: string | string[] }>;
+  searchParams?: Promise<OperationWeekParams & { member?: string | string[] }>;
 };
 
-function parseYmd(ymd: string) {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(y, (m ?? 1) - 1, d ?? 1);
-}
-
-function toYmd(date: Date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-function getWeekStartsFromCommunityToCurrent() {
-  const start = parseYmd(COMMUNITY_START_WEEK);
-  const end = parseYmd(getCurrentWeekStart());
-  const weeks: string[] = [];
-  const cursor = new Date(start);
-
-  while (cursor <= end) {
-    weeks.push(toYmd(cursor));
-    cursor.setDate(cursor.getDate() + 7);
-  }
-
-  return weeks;
-}
-
-function getWeekNumber(weekStart: string) {
-  const start = parseYmd(COMMUNITY_START_WEEK);
-  const current = parseYmd(weekStart);
-  const diffMs = current.getTime() - start.getTime();
-  return Math.floor(diffMs / (1000 * 60 * 60 * 24 * 7)) + 1;
-}
-
 export default async function WorkoutRecordsPage({ searchParams }: WorkoutRecordsPageProps) {
-  if (!isSupabaseReady()) {
-    return <SupabaseRequiredPanel showEnvGuide={false} />;
-  }
+  if (!isSupabaseReady()) return <SupabaseRequiredPanel showEnvGuide={false} />;
+  const periods = await listOperationPeriods();
+  if (!periods.length) return <OperationPeriodEmpty />;
 
-  const resolvedSearchParams = (await searchParams) ?? {};
-  const weekStarts = getWeekStartsFromCommunityToCurrent();
-  const requestedWeekRaw = Array.isArray(resolvedSearchParams.week)
-    ? resolvedSearchParams.week[0]
-    : resolvedSearchParams.week;
-  const requestedWeek = (requestedWeekRaw ?? "").trim();
-  const selectedWeek = weekStarts.includes(requestedWeek)
-    ? requestedWeek
-    : getCurrentWeekStart();
-
-  const requestedMemberRaw = Array.isArray(resolvedSearchParams.member)
-    ? resolvedSearchParams.member[0]
-    : resolvedSearchParams.member;
-  const requestedMember = (requestedMemberRaw ?? "").trim();
-  const { members, workouts, selectedMemberId } = await getWorkoutRecordsData(selectedWeek, requestedMember);
-  const recentWeeks = [...weekStarts].reverse().slice(0, 8);
+  const params = (await searchParams) ?? {};
+  const { period, weeks, selectedWeek } = selectOperationWeek(periods, params)!;
+  const requestedMember = (Array.isArray(params.member) ? params.member[0] : params.member)?.trim() ?? "";
+  const { members, workouts, selectedMemberId } = await getWorkoutRecordsData(period, selectedWeek.weekStart, requestedMember);
+  const scopeKey = `${period.year}-${period.half}-${selectedWeek.weekStart}-${selectedMemberId}`;
+  const resetHref = `/workout-records?year=${period.year}&half=${period.half}&week=${selectedWeek.weekStart}`;
 
   return (
     <div className="page-stack">
@@ -79,94 +37,36 @@ export default async function WorkoutRecordsPage({ searchParams }: WorkoutRecord
             <h2 className="title-with-icon">
               <ClipboardList size={18} /> 인증 기록 관리
             </h2>
-            <p className="member-page-subcopy">
-              주차와 회원을 선택해 인증 기록을 조회하고, 날짜/회차/증빙 이미지를 바로 수정합니다.
-            </p>
           </div>
         </div>
       </section>
 
-      <section className="panel admin-detail-panel filter-panel">
-        <div className="admin-detail-form">
-          <section className="admin-form-section">
-            <div className="admin-form-section-head">
-              <div className="admin-form-section-title-row">
-                <h3>조회 조건</h3>
-              </div>
-              <p>주차와 회원을 선택한 후 검색하세요. 최근 주차는 아래에서 바로 선택할 수 있습니다.</p>
-            </div>
-
-            <div className="week-badge-wrap">
-              <div className="week-badge">
-                <span className="week-badge-row">
-                  <CalendarDays size={16} />
-                  <strong className="week-badge-date">{selectedWeek}</strong>
-                </span>
-                <span className="week-badge-sub">{getWeekNumber(selectedWeek)}주차 인증 내역</span>
-              </div>
-            </div>
-
-            <form method="get" className="admin-form-grid admin-form-grid-filter records-filter-compact">
-              <label>
-                주차
-                <select name="week" defaultValue={selectedWeek}>
-                  {[...weekStarts].reverse().map((weekStart) => (
-                    <option key={weekStart} value={weekStart}>
-                      {weekStart} ({getWeekNumber(weekStart)}주차)
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                회원
-                <select name="member" defaultValue={selectedMemberId} aria-label="회원 선택">
-                  <option value="">전체 회원</option>
-                  {members.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="admin-form-actions admin-form-actions-inline">
-                <Button type="submit">
-                  검색
-                </Button>
-                <ButtonLink variant="outline" href="/workout-records">
-                  <RotateCcw size={15} />
-                  초기화
-                </ButtonLink>
-              </div>
-            </form>
-
-            <div className="week-chip-list compact-week-chip-list" aria-label="최근 주차 바로가기">
-              {recentWeeks.map((weekStart) => {
-                const active = weekStart === selectedWeek;
-                const memberParam = selectedMemberId ? `&member=${selectedMemberId}` : "";
-                return (
-                  <ButtonLink size="sm"
-                    key={weekStart}
-                    href={`/workout-records?week=${weekStart}${memberParam}`}
-                    variant={active ? "secondary" : "outline"}
-                    aria-current={active ? "page" : undefined}
-                  >
-                    {weekStart}
-                  </ButtonLink>
-                );
-              })}
-            </div>
-          </section>
-        </div>
-      </section>
+      <OperationWeekFilter pathname="/workout-records" period={period} periods={periods}
+        weeks={weeks} selectedWeek={selectedWeek.weekStart} selectedMemberId={selectedMemberId}>
+        <form key={scopeKey} method="get" action="/workout-records" className="operation-week-member-form">
+          <input type="hidden" name="year" value={period.year} />
+          <input type="hidden" name="half" value={period.half} />
+          <input type="hidden" name="week" value={selectedWeek.weekStart} />
+          <label>
+            회원
+            <Select name="member" defaultValue={selectedMemberId} aria-label="회원 선택">
+              <option value="">전체 회원</option>
+              {members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+            </Select>
+          </label>
+          <div className="admin-form-actions admin-form-actions-inline">
+            <Button type="submit">검색</Button>
+            <ButtonLink variant="outline" href={resetHref}><RotateCcw size={15} />초기화</ButtonLink>
+          </div>
+        </form>
+      </OperationWeekFilter>
 
       <section className="panel">
         <div className="section-head records-head">
-          <h3>인증 기록</h3>
+          <h3>{selectedWeek.label} 인증 기록</h3>
           <p className="weekly-exceptions-subcopy">{workouts.length}건 조회됨</p>
         </div>
-        <WorkoutManageTable workouts={workouts} />
+        <WorkoutManageTable key={scopeKey} workouts={workouts} />
       </section>
     </div>
   );

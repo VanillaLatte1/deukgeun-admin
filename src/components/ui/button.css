@@ -1,15 +1,15 @@
 /* Shared action appearance for every page. Layout belongs to the parent. */
 .app-button {
-  --button-height: 40px;
+  --button-height: var(--control-height, 44px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   gap: 6px;
   min-height: var(--button-height);
-  padding: 8px 14px;
+  padding: var(--control-padding, 10px 14px);
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--control-radius, 8px);
   background: transparent;
   color: var(--hm-ink);
   font: inherit;
@@ -39,8 +39,11 @@
 .app-button--link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .app-button--xs { --button-height: 32px; padding: 5px 9px; font-size: 12px; }
 .app-button--sm { --button-height: 36px; padding: 6px 11px; font-size: 12px; }
-.app-button--lg { --button-height: 44px; padding: 10px 18px; font-size: 14px; }
+.app-button--lg { --button-height: 44px; padding: 10px 14px; font-size: 13px; }
 .app-button--icon { width: var(--button-height); height: var(--button-height); padding: 0; }
+.app-button.table-sort-button { --button-height: 32px; padding: 4px 6px; gap: 4px; font-size: inherit; }
+.app-button.table-sort-button > svg { width: 13px; height: 13px; }
+.app-button.table-sort-button[data-sort-active="true"] { color: var(--hm-green-deep); background: var(--hm-pale); }
 .app-button:focus-visible { outline: 3px solid var(--hm-focus); outline-offset: 2px; }
 .app-button:disabled, .app-button[aria-disabled="true"], .app-button[data-disabled] {
   opacity: .5;
@@ -48,6 +51,8 @@
   pointer-events: none;
 }
 .app-button[aria-invalid="true"] { border-color: #b3372e; }
+.app-button.help-tooltip-trigger { --button-height: 24px; margin: 0; padding: 0; vertical-align: middle; }
+.app-button.weekly-streak-trigger { --button-height: 0px; padding: 2px 4px; margin: -3px -5px; gap: 0; color: inherit; font: inherit; letter-spacing: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .app-button { transition: none; }
 }

@@ -11,7 +11,6 @@ create table if not exists public.members (
   penalty_amount integer not null default 100000 check (penalty_amount >= 0),
   june_goal_proof_achieved boolean not null default false,
   june_goal_proof_date date,
-  june_goal_proof_note text,
   created_at timestamptz not null default now()
 );
 
@@ -87,7 +86,6 @@ alter table public.members add column if not exists overall_goal_achieved boolea
 alter table public.members add column if not exists penalty_amount integer not null default 100000;
 alter table public.members add column if not exists june_goal_proof_achieved boolean not null default false;
 alter table public.members add column if not exists june_goal_proof_date date;
-alter table public.members add column if not exists june_goal_proof_note text;
 alter table public.members drop constraint if exists members_penalty_amount_check;
 alter table public.members add constraint members_penalty_amount_check check (penalty_amount >= 0);
 alter table public.workout_sessions add column if not exists exercise_type text not null default 'general';

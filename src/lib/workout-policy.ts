@@ -35,3 +35,11 @@ export function toWorkoutType(value: string): WorkoutType {
 export function getWorkoutPolicy(value: string): WorkoutPolicy {
   return WORKOUT_POLICIES[toWorkoutType(value)];
 }
+
+export function nextWorkoutSessionNo(takenSessions: Iterable<number>): number | null {
+  const taken = new Set(takenSessions);
+  for (let sessionNo = 1; sessionNo <= 5; sessionNo += 1) {
+    if (!taken.has(sessionNo)) return sessionNo;
+  }
+  return null;
+}

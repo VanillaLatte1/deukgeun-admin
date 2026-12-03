@@ -1,10 +1,16 @@
 "use client";
 
+import { HelpTooltip } from "@/components/help-tooltip";
+
+import { Select } from "@/components/ui/select";
 import { useActionState, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { useRouter } from "next/navigation";
+import { ActionFeedbackModal } from "@/components/action-feedback-modal";
 import { ArrowRight, GripVertical, X } from "lucide-react";
 import type { MemberTransferState } from "@/app/members/actions";
 import { OperationPeriodPicker } from "@/components/operation-period-picker";
+import { ParticipationEntryFields } from "@/components/participation-entry-fields";
+import { midwayWeeks } from "@/lib/participation-entry";
 import { Button } from "@/components/ui/button";
 import { showSuccessToast } from "@/components/ui/toast";
 import { useMemberFormGuard } from "@/components/member-form-guard";
@@ -87,7 +93,7 @@ export function MemberParticipationTransfer({ action, period: initialPeriod, per
     return { ...result, periodKey: submittedPeriodKey };
   }, { ok: false, message: "", submittedAt: 0, results: [] });
   const stateMatchesPeriod = state.periodKey === periodKey;
-  const datesOutsidePeriod = selected.some(row => [row.startsAt, row.endsAt].some(date => date && (date < period.startsAt || date > period.endsAt)));
+  const datesOutsidePeriod = selected.some(row => row.entryMode === "midway" && !midwayWeeks(period).includes(row.entryWeek ?? ""));
   useEffect(() => { updateGuard({ dirty: selected.length > 0, pending }); }, [selected.length, pending, updateGuard]);
   const endDrag = useCallback(() => {
     const drag = pointerDrag.current;
@@ -144,8 +150,8 @@ export function MemberParticipationTransfer({ action, period: initialPeriod, per
     const removed = selected.length - nextSelected.length;
     setSelected(nextSelected);
     setPeriod(next);
-    setPeriodNotice(removed ? `${removed}명은 ${next.label}에 이미 등록되어 선택에서 제외했습니다. 나머지 회원의 목표와 참여 날짜를 확인해 주세요.` :
-      selected.length ? "선택한 회원과 목표는 유지했습니다. 변경된 등록 기간과 참여 날짜를 확인해 주세요." : "");
+    setPeriodNotice(removed ? `${removed}명은 ${next.label}에 이미 등록되어 선택에서 제외했습니다. 나머지 회원의 목표와 참여 주차를 확인해 주세요.` :
+      selected.length ? "선택한 회원과 목표는 유지했습니다. 변경된 반기와 참여 주차를 확인해 주세요." : "");
   }
   function prepareDrag(event: PointerEvent<HTMLLIElement>, source: TransferSource) {
     if (event.button !== 0 || !event.isPrimary || event.pointerType === "touch" || pending || pointerDrag.current ||
@@ -210,10 +216,10 @@ export function MemberParticipationTransfer({ action, period: initialPeriod, per
     <fieldset className="member-form-fields" disabled={pending} inert={pending}>
       <div className="member-registration-period"><OperationPeriodPicker periods={periods} label="등록할 기간" value={period} disabled={pending} onChange={changePeriod} /></div>
       {periodNotice && <p className="member-transfer-description" role="status">{periodNotice}</p>}
-      {datesOutsidePeriod && <p className="error" role="alert">직접 입력한 참여 날짜가 등록 기간과 다릅니다. 해당 회원의 참여 날짜를 수정해 주세요.</p>}
+      {datesOutsidePeriod && <p className="error" role="alert">해당 회원의 도중 참여 주차를 선택한 반기에 맞게 골라 주세요.</p>}
       <div className="form-section-layout">
         <section className="form-section-column member-transfer-source">
-          <div className="member-transfer-heading"><h3>불러올 명단</h3><span>{candidates.length}명</span></div>
+          <div className="member-transfer-heading"><h3 className="heading-with-help">불러올 명단<HelpTooltip label="불러올 명단">주간 목표만 가져옵니다. 최종 판정·벌금·증적은 미확정으로 시작합니다.</HelpTooltip></h3><span>{candidates.length}명</span></div>
           <OperationPeriodPicker periods={periods.filter(p => sources.some(s => s.year === p.year && s.half === p.half))} label="불러올 기간" value={sourcePeriod} disabled={pending} onChange={setSourcePeriod} />
           {sourcePeriod.year === period.year && sourcePeriod.half === period.half && <p className="member-transfer-description">등록할 기간과 같습니다. 불러올 명단은 다른 기간을 선택해 주세요.</p>}
           <div className="member-transfer-toolbar">
@@ -244,22 +250,21 @@ export function MemberParticipationTransfer({ action, period: initialPeriod, per
         <section ref={dropTarget} className={`form-section-column member-transfer-target${draggedMemberId ? " is-drop-ready" : ""}${dragging ? " is-dragging" : ""}`}
           aria-label="이번 참여 명단">
           <div className="member-transfer-heading"><h3>{period.label}에 추가할 회원</h3><span role="status">선택 {selected.length}명</span></div>
-          <p className="member-transfer-description">{draggedMemberId ? `${names.get(draggedMemberId)}님 · ${dragging ? "지금 놓으면 명단에 추가됩니다" : "이 영역에 놓아 주세요"}` : "주간 목표만 가져옵니다. 최종 판정·벌금·증적은 미확정으로 시작합니다."}</p>
+          {draggedMemberId && <p className="member-transfer-description">{`${names.get(draggedMemberId)}님 · ${dragging ? "지금 놓으면 명단에 추가됩니다" : "이 영역에 놓아 주세요"}`}</p>}
           {selected.length === 0 ? <div className="member-transfer-empty member-transfer-drop-hint"><ArrowRight aria-hidden="true" /><p>{dragging ? "여기에 놓으면 추가됩니다" : "참여할 회원을 이곳으로 드래그하세요."}</p><span>왼쪽의 추가 버튼으로도 선택할 수 있습니다.</span></div> : <ul className="member-transfer-list" aria-label="추가할 회원 목록">
             {selected.map(row => <li key={row.memberId} className={`member-transfer-card${recentlyAdded.includes(row.memberId) ? " is-just-added" : ""}`}>
               <div className="member-transfer-heading"><strong>{names.get(row.memberId)}</strong><Button type="button" variant="ghost" size="icon-sm" aria-label={`${names.get(row.memberId)} 선택 해제`} onClick={() => setSelected(current => current.filter(item => item.memberId !== row.memberId))}><X aria-hidden="true" /></Button></div>
               <div className="member-form-grid member-transfer-goals">
-                <label>주간 목표 횟수<select aria-label={`${names.get(row.memberId)} 주간 목표 횟수`} value={row.targetSessions} onChange={event => edit(row.memberId, { targetSessions: event.target.value })}>
+                <label>주간 목표 횟수<Select aria-label={`${names.get(row.memberId)} 주간 목표 횟수`} value={row.targetSessions} onValueChange={value => edit(row.memberId, { targetSessions: value })}>
                   <option value="">미확정</option>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}회</option>)}
-                </select></label>
+                </Select></label>
                 <label>기본 운동 시간(분)<input aria-label={`${names.get(row.memberId)} 기본 운동 시간`} type="number" min={1} max={1440} step={1} placeholder="미확정" value={row.targetMinutes} onChange={event => edit(row.memberId, { targetMinutes: event.target.value })} /></label>
               </div>
-              <details className="member-transfer-period" open={Boolean(row.startsAt && (row.startsAt < period.startsAt || row.startsAt > period.endsAt)) || undefined}><summary>{row.status === "confirmed" ? "참여 확정" : "참여 미확정"} · {row.startsAt || "시작일 미확정"}부터 · 변경</summary>
+              <details className="member-transfer-period" open={row.entryMode === "midway" || undefined}><summary>{row.entryMode === "midway" ? "도중에 참여" : "시작부터 참여"} · 변경</summary>
                 <div className="member-form-grid member-transfer-dates">
-                  <label>참여 상태<select value={row.status} onChange={event => edit(row.memberId, { status: event.target.value as TransferDraft["status"] })}><option value="confirmed">참여 확정</option><option value="pending">미확정</option></select></label>
-                  <label>시작일<input type="date" min={period.startsAt} max={period.endsAt} required={row.status === "confirmed"} value={row.startsAt} onChange={event => edit(row.memberId, { startsAt: event.target.value })} /></label>
+                  <ParticipationEntryFields period={period} value={{entryMode: row.entryMode ?? "semester", entryWeek: row.entryWeek ?? ""}} submitFields={false}
+                    onChange={value => edit(row.memberId, {...value, startsAt: value.entryMode === "semester" ? period.startsAt : value.entryWeek})} />
                 </div>
-                <p className="member-transfer-description">운영 종료일({period.endsAt})까지 참여합니다. 중도 종료는 등록 후 회원 수정에서 설정할 수 있습니다.</p>
               </details>
               {stateMatchesPeriod && state.results.some(result => result.memberId === row.memberId && result.status === "failed") && <p className="error">등록 결과를 확인하지 못했습니다. 다시 등록할 수 있습니다.</p>}
             </li>)}
@@ -268,9 +273,9 @@ export function MemberParticipationTransfer({ action, period: initialPeriod, per
         </section>
       </div>
     </fieldset>
-    {stateMatchesPeriod && state.message && !state.ok && <p className="error" role="alert">{state.message}</p>}
+    <ActionFeedbackModal state={state} enabled={stateMatchesPeriod && !state.ok} />
     <div className="member-form-actions member-transfer-actions">
-      <span className="member-unsaved-state">{selected.length ? "아직 등록되지 않았습니다. 목표와 시작일을 확인해 주세요." : ""}</span>
+      <span className="member-unsaved-state">{selected.length ? "아직 등록되지 않았습니다. 목표와 참여 주차를 확인해 주세요." : ""}</span>
       <Button type="submit" size="lg" disabled={pending || selected.length === 0}>{pending ? "등록 중..." : `선택한 ${selected.length}명 참여 등록`}</Button>
     </div>
   </form>;

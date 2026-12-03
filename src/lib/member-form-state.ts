@@ -1,7 +1,3 @@
-export function defaultMemberStart(period: { startsAt: string; endsAt: string }, today: string) {
-  return today >= period.startsAt && today <= period.endsAt ? today : period.startsAt;
-}
-
 // Ignore React's action metadata and the identity assigned after the first save.
 export function memberFormSnapshot(form: FormData, override?: { name: string; value: string }) {
   const values = new Map<string, string>();

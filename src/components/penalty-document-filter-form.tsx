@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { PrintButton } from "@/components/print-button";
 import { OperationPeriodPicker } from "@/components/operation-period-picker";
 import { useQueryFilter } from "@/components/use-query-filter";
@@ -9,8 +10,6 @@ type PenaltyDocumentFilterFormProps = {
   periods: SettlementPeriod[];
   selectedYear: number;
   selectedHalf: HalfYearKey;
-  weekStarts: string[];
-  selectedWeekStart: string;
   members: Array<{
     id: string;
     name: string;
@@ -23,14 +22,12 @@ export function PenaltyDocumentFilterForm({
   periods,
   selectedYear,
   selectedHalf,
-  weekStarts,
-  selectedWeekStart,
   members,
   selectedMemberId,
   selectedAccount,
 }: PenaltyDocumentFilterFormProps) {
   const { filters, updateFilters, pending } = useQueryFilter("/penalty-documents", {
-    year: String(selectedYear), half: selectedHalf, member: selectedMemberId, weekStart: selectedWeekStart,
+    year: String(selectedYear), half: selectedHalf, member: selectedMemberId,
   });
 
   return (
@@ -39,26 +36,14 @@ export function PenaltyDocumentFilterForm({
         onChange={({ year, half }) => updateFilters({ year: String(year), half })} />
       <label>
         회원 선택
-        <select name="member" value={filters.member} onChange={(event) => updateFilters({ member: event.target.value })} disabled={pending || members.length === 0}>
+        <Select name="member" value={filters.member} onValueChange={(value) => updateFilters({ member: value })} disabled={pending || members.length === 0}>
           {members.length === 0 ? <option value="">선택할 회원이 없습니다</option> : null}
           {members.map((member) => (
             <option key={member.id} value={member.id}>
               {member.name}
             </option>
           ))}
-        </select>
-      </label>
-
-      <label>
-        기준 주차
-        <select name="weekStart" value={filters.weekStart} onChange={(event) => updateFilters({ weekStart: event.target.value })} disabled={pending || weekStarts.length === 0}>
-          {weekStarts.length === 0 ? <option value="">조회 가능한 주차 없음</option> : null}
-          {weekStarts.map((weekStart) => (
-            <option key={weekStart} value={weekStart}>
-              {weekStart}
-            </option>
-          ))}
-        </select>
+        </Select>
       </label>
 
       <label className="span-3 penalty-account-field">

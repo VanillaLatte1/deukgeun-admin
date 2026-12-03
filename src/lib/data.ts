@@ -11,10 +11,12 @@ export type { HalfYearKey } from "@/lib/settlement-period";
 export const COMMUNITY_START_WEEK = "2026-02-01";
 export { WEEKLY_SHORTFALL_FINE_AMOUNT } from "@/lib/participation";
 import { addDays, todayYmd, weekStartForDate, overlappingWeeks, isValidYmd } from "@/lib/calendar";
-import { calculateParticipation, participatesInWeek, workoutIsInParticipation, type Participation } from "@/lib/participation";
+import { calculateParticipation, participatesInWeek, workoutIsInParticipation, type Participation, type ParticipationWindow } from "@/lib/participation";
 import { readAllRows } from "@/lib/read-all-rows";
 import { listOperationPeriods } from "@/lib/operation-periods-server";
 import { summarizeMemberProgress } from "@/lib/progress";
+import { selectOperationPeriod } from "@/lib/operation-period";
+import { compareSortValues } from "@/lib/table-sort";
 
 export type Member = {
   id: string;
@@ -90,9 +92,6 @@ export type HalfYearRange = {
   settlementPeriod: SettlementPeriod;
   from: string;
   to: string;
-  selectedWeekStart: string;
-  defaultWeekStart: string;
-  maxWeekStart: string;
 };
 
 export function getCurrentWeekStart(baseDate?: Date) {
@@ -109,10 +108,10 @@ export async function getMemberById(memberId: string) {
   if (error) throw error;
   return data as Member | null;
 }
-export async function listParticipations(year?: number, half?: HalfYearKey, memberId?: string) {
+async function readParticipations<T extends Pick<Participation, "year" | "half">>(columns: string, year?: number, half?: HalfYearKey, memberId?: string) {
   const supabase = createSupabaseAdmin();
-  const [rows, periods] = await Promise.all([readAllRows<Participation>((from, to) => {
-    let query = supabase.from("member_participations").select("*").order("id");
+  const [rows, periods] = await Promise.all([readAllRows<T>((from, to) => {
+    let query = supabase.from("member_participations").select(columns).order("id");
     if (year !== undefined) query = query.eq("year", year);
     if (half !== undefined) query = query.eq("half", half);
     if (memberId !== undefined) query = query.eq("member_id", memberId);
@@ -124,6 +123,15 @@ export async function listParticipations(year?: number, half?: HalfYearKey, memb
     return {...row, period};
   });
 }
+export async function listParticipations(year?: number, half?: HalfYearKey, memberId?: string) {
+  return readParticipations<Participation>("*", year, half, memberId);
+}
+export async function listParticipationWindows() {
+  return readParticipations<ParticipationWindow>("member_id,year,half,status,starts_at,ends_at");
+}
+export async function listParticipationPeriods() {
+  return readParticipations<Pick<Participation, "year" | "half">>("year,half");
+}
 export async function getParticipation(memberId: string, year: number, half: HalfYearKey) {
   return (await listParticipations(year, half, memberId))[0] ?? null;
 }
@@ -132,15 +140,18 @@ export async function listWeeklyExceptions(weekStart: string) {
   return listWeeklyExceptionsInRange(weekStart, weekStart);
 }
 
-export async function listWorkoutsForWeek(weekStart: string, memberId?: string) {
+type WorkoutScope = {
+  startsAt: string; endsAt: string; memberIds: readonly string[];
+};
+
+async function readWorkoutsForWeek<T>(columns: string, weekStart: string, memberId?: string, scope?: WorkoutScope) {
+  if (scope && scope.memberIds.length === 0) return [];
   const supabase = createSupabaseAdmin();
   const range = getWeekRange(weekStart);
 
   let query = supabase
     .from("workout_sessions")
-    .select(
-      "id, member_id, workout_date, session_no, exercise_type, duration_minutes, start_image_path, end_image_path, notes, created_at, members(name)",
-    )
+    .select(columns)
     .gte("workout_date", range.from)
     .lt("workout_date", range.to)
     .order("created_at", { ascending: false });
@@ -148,8 +159,19 @@ export async function listWorkoutsForWeek(weekStart: string, memberId?: string) 
   if (memberId) {
     query = query.eq("member_id", memberId);
   }
+  if (scope) {
+    query = query.gte("workout_date", scope.startsAt).lte("workout_date", scope.endsAt).in("member_id", [...scope.memberIds]);
+  }
 
-  const rows = await readAllRows<WorkoutSessionRow>((from, to) => query.order("id").range(from, to));
+  return readAllRows<T>((from, to) => query.order("id").range(from, to));
+}
+
+export async function listWorkoutsForWeek(weekStart: string, memberId?: string, scope?: WorkoutScope) {
+  const supabase = createSupabaseAdmin();
+  const rows = await readWorkoutsForWeek<WorkoutSessionRow>(
+    "id,member_id,workout_date,session_no,exercise_type,duration_minutes,start_image_path,end_image_path,notes,created_at,members(name)",
+    weekStart, memberId, scope,
+  );
   const paths = rows.flatMap((row) =>
     [row.start_image_path, row.end_image_path].filter((path): path is string => Boolean(path)),
   );
@@ -180,13 +202,32 @@ export async function listWorkoutsForWeek(weekStart: string, memberId?: string) 
   }));
 }
 
-async function listWorkoutsInRange(from: string, toInclusive: string) {
-  const supabase = createSupabaseAdmin();
-  return readAllRows<Pick<WorkoutSessionRow, "member_id" | "workout_date" | "duration_minutes">>((start, end) => supabase.from("workout_sessions").select("member_id,workout_date,duration_minutes").gte("workout_date", from).lte("workout_date", toInclusive).order("id").range(start, end));
+async function listDashboardWorkoutsForWeek(weekStart: string, scope?: WorkoutScope) {
+  const rows = await readWorkoutsForWeek<Omit<WorkoutSessionRow, "start_image_path" | "end_image_path" | "notes">>(
+    "id,member_id,workout_date,session_no,exercise_type,duration_minutes,created_at,members(name)",
+    weekStart, undefined, scope,
+  );
+  return rows.map(row => ({ ...row, exercise_type: toWorkoutType(row.exercise_type ?? ""),
+    members: Array.isArray(row.members) ? row.members[0] ?? null : row.members }));
 }
-export async function listWeeklyExceptionsInRange(from: string, toInclusive: string) {
+
+async function listWorkoutsInRange(from: string, toInclusive: string, memberId?: string, memberIds?: readonly string[]) {
+  if (memberIds?.length === 0) return [];
   const supabase = createSupabaseAdmin();
-  const rows = await readAllRows<WeeklyExceptionRow>((start, end) => supabase.from("weekly_exceptions").select("id,member_id,week_start,reason,created_at,members(name)").gte("week_start", from).lte("week_start", toInclusive).order("week_start").order("id").range(start, end));
+  return readAllRows<Pick<WorkoutSessionRow, "member_id" | "workout_date" | "duration_minutes">>((start, end) => {
+    let query = supabase.from("workout_sessions").select("member_id,workout_date,duration_minutes").gte("workout_date", from).lte("workout_date", toInclusive).order("id");
+    if (memberId) query = query.eq("member_id", memberId);
+    if (memberIds) query = query.in("member_id", [...memberIds]);
+    return query.range(start, end);
+  });
+}
+export async function listWeeklyExceptionsInRange(from: string, toInclusive: string, memberId?: string) {
+  const supabase = createSupabaseAdmin();
+  const rows = await readAllRows<WeeklyExceptionRow>((start, end) => {
+    let query = supabase.from("weekly_exceptions").select("id,member_id,week_start,reason,created_at,members(name)").gte("week_start", from).lte("week_start", toInclusive).order("week_start").order("id");
+    if (memberId) query = query.eq("member_id", memberId);
+    return query.range(start, end);
+  });
   return rows.map(row => ({ ...row, members: Array.isArray(row.members) ? row.members[0] ?? null : row.members }));
 }
 export async function listWorkoutSessionSlots(weekStart: string) {
@@ -205,28 +246,59 @@ export async function getWorkoutWeekData(weekStart: string): Promise<WorkoutWeek
   return { weekStart, slots, exceptions };
 }
 
-export async function getWorkoutRecordsData(weekStart: string, requestedMember: string) {
-  // Start the records query with the members query, while keeping invalid/unknown
-  // member filters equivalent to the existing "all members" behavior.
-  const candidate = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestedMember) ? requestedMember : undefined;
-  const [members, filteredWorkouts] = await Promise.all([
-    listMembers(), listWorkoutsForWeek(weekStart, candidate),
+export async function getWorkoutRecordsData(period: SettlementPeriod, weekStart: string, requestedMember: string) {
+  if (!isValidYmd(weekStart) || !overlappingWeeks(period.startsAt, period.endsAt).includes(weekStart)) {
+    throw new Error("선택한 반기에 해당하는 주차를 선택해 주세요.");
+  }
+  const [allMembers, participations] = await Promise.all([
+    listMembers(), listParticipations(period.year, period.half),
   ]);
+  const memberIds = new Set(participations.map(participation => participation.member_id));
+  const members = allMembers.filter(member => memberIds.has(member.id));
+  // Invalid or stale member filters return only this semester's registered members.
+  const candidate = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestedMember) ? requestedMember : undefined;
   const selectedMemberId = candidate && members.some(member => member.id === candidate) ? candidate : "";
-  const workouts = candidate && !selectedMemberId ? await listWorkoutsForWeek(weekStart) : filteredWorkouts;
+  const workouts = await listWorkoutsForWeek(weekStart, selectedMemberId || undefined, {
+    startsAt: period.startsAt, endsAt: period.endsAt, memberIds: members.map(member => member.id),
+  });
   return { members, workouts, selectedMemberId };
 }
 
-export async function getDashboardData(weekStart: string) {
-  const [members, participations, workouts, exceptions, periods] = await Promise.all([
-    listMembers(), listParticipations(), listWorkoutsForWeek(weekStart), listWeeklyExceptions(weekStart), listOperationPeriods(),
+export async function getDashboardData(weekStart: string, selectedPeriod?: SettlementPeriod) {
+  if (selectedPeriod && !overlappingWeeks(selectedPeriod.startsAt, selectedPeriod.endsAt).includes(weekStart)) {
+    throw new Error("선택한 운영 기간의 주차를 선택해 주세요.");
+  }
+  const streakWeeks = 3;
+  const streakFrom = addDays(weekStart, -7 * (streakWeeks - 1));
+  const [members, participations, recentExceptions, periods] = await Promise.all([
+    listMembers(), listParticipations(selectedPeriod?.year, selectedPeriod?.half), listWeeklyExceptionsInRange(streakFrom, weekStart), listOperationPeriods(),
   ]);
+  const exceptions = recentExceptions.filter(exception => exception.week_start === weekStart);
   const active = participations.filter(p => participatesInWeek(p, weekStart));
+  const memberMap = new Map(members.map(m => [m.id, m]));
+  const streakCandidates = active.filter(p => memberMap.has(p.member_id)
+    && p.target_sessions !== null && p.target_sessions > 0 && p.target_minutes !== null
+    && weekStartForDate((p.period ?? getSettlementPeriod(p.year, p.half)).startsAt) <= streakFrom);
+  const [workouts, previousWorkouts] = await Promise.all([
+    listDashboardWorkoutsForWeek(weekStart, selectedPeriod ? {
+      startsAt: selectedPeriod.startsAt, endsAt: selectedPeriod.endsAt,
+      memberIds: [...new Set(participations.map(p => p.member_id))],
+    } : undefined),
+    listWorkoutsInRange(selectedPeriod && selectedPeriod.startsAt > streakFrom ? selectedPeriod.startsAt : streakFrom,
+      addDays(weekStart, -1), undefined, [...new Set(streakCandidates.map(p => p.member_id))]),
+  ]);
+  const streakWorkouts = [...previousWorkouts, ...workouts];
+  const streakMemberIds = new Set(streakCandidates.filter(p => {
+    const { weeks } = calculateParticipation(p, streakWorkouts, recentExceptions, streakFrom, addDays(weekStart, 6));
+    return weeks.length === streakWeeks && weeks.every(week => week.state === "complete");
+  }).map(p => p.member_id));
+  const streakMembers = members.filter(member => streakMemberIds.has(member.id))
+    .map(({ id, name }) => ({ id, name }))
+    .sort((a, b) => compareSortValues(a.name, b.name, "asc"));
   const pendingParticipations = participations.filter(p => {
     const period = (p.period ?? getSettlementPeriod(p.year, p.half));
     return (p.status === "pending" || !p.starts_at || !p.ends_at) && period.startsAt <= addDays(weekStart, 6) && period.endsAt >= weekStart;
   });
-  const memberMap = new Map(members.map(m => [m.id, m]));
   const eligibleWorkouts = workouts.filter(w => active.some(p => p.member_id === w.member_id && workoutIsInParticipation(p, w.workout_date)));
   // Recorded activity is visible even before eligibility can be established.
   // Split boundary-week rows by semester, so their day counts are not duplicated.
@@ -246,7 +318,7 @@ export async function getDashboardData(weekStart: string) {
   const memberStats: DashboardMemberRow[] = active.flatMap(p => {
     const member = memberMap.get(p.member_id);
     if (!member) return [];
-    const result = calculateParticipation(p, workouts, exceptions, weekStart, addDays(weekStart, 6), participations);
+    const result = calculateParticipation(p, workouts, exceptions, weekStart, addDays(weekStart, 6));
     const week = result.weeks.find(w => w.weekStart === weekStart);
     const own = eligibleWorkouts.filter(w => w.member_id === p.member_id && workoutIsInParticipation(p, w.workout_date));
     const isFirstWeekExempt = week?.state === "first_week_exempt";
@@ -259,7 +331,7 @@ export async function getDashboardData(weekStart: string) {
       excusedReason: isFirstWeekExempt ? "다음 일요일부터 목표를 적용합니다. 운동 기록은 유지됩니다." : exceptions.find(e => e.member_id === p.member_id)?.reason ?? null,
       participationPending: false,
       pendingReason: pending ? p.target_sessions === null || p.target_minutes === null
-        ? "주간 목표·기본 시간 확인 필요" : "반기 경계·참여 종료 주의 목표 계산 기준 확인 필요" : null,
+        ? "주간 목표·기본 시간 확인 필요" : "개인 참여 기간의 일부 주 목표 계산 기준 확인 필요" : null,
       ...recordedActivity(p) }];
   });
   const pendingStats: DashboardMemberRow[] = pendingParticipations.flatMap(p => {
@@ -276,6 +348,7 @@ export async function getDashboardData(weekStart: string) {
   const completed = memberProgress.filter(s => s.status === "complete").length;
   return {
     weekStart, periods, memberStats, memberProgress, displayRows, recent: workouts.slice(0, 6), exceptions,
+    goalStreak: { weeks: streakWeeks, memberCount: streakMembers.length, members: streakMembers },
     pendingParticipationCount: pendingParticipations.length,
     pendingGoalCount: memberStats.filter(row => row.targetSessions === null).length,
     reviewMemberCount: new Set(displayRows.filter(row => row.targetSessions === null).map(row => row.member.id)).size,
@@ -297,31 +370,59 @@ export async function getDashboardData(weekStart: string) {
   };
 }
 
-export function getHalfYearRange(year: number, half: HalfYearKey, requestedWeekStart?: string, settlementPeriod = getSettlementPeriod(year, half)): HalfYearRange {
+export function getHalfYearRange(year: number, half: HalfYearKey, settlementPeriod = getSettlementPeriod(year, half)): HalfYearRange {
   const from = COMMUNITY_START_WEEK > settlementPeriod.startsAt ? COMMUNITY_START_WEEK : settlementPeriod.startsAt;
   const maxTo = settlementPeriod.workoutProofEndsAt;
   const today = todayYmd();
-  const available = overlappingWeeks(from, today < maxTo ? today : maxTo);
-  const maxWeekStart = available.at(-1) ?? "";
-  const selectedWeekStart = requestedWeekStart && available.includes(requestedWeekStart) ? requestedWeekStart : maxWeekStart;
-  const end = selectedWeekStart ? addDays(selectedWeekStart, 6) : addDays(from, -1);
+  // The current Sunday-Saturday week is still open. A partial final week closes
+  // after the operating period ends, even when that date is before Saturday.
+  const closedThrough = maxTo < today ? maxTo : addDays(weekStartForDate(today), -1);
   return { year, half, label: settlementPeriod.label, settlementPeriod, from,
-    to: end < maxTo ? end : maxTo, selectedWeekStart, defaultWeekStart: maxWeekStart, maxWeekStart };
+    to: closedThrough < from ? addDays(from, -1) : closedThrough };
 }
 
-export async function getPenaltyDocumentData(year: number, half: HalfYearKey, requestedWeekStart?: string) {
+export async function getPenaltyDocumentData(year: number, half: HalfYearKey) {
   const period = (await listOperationPeriods()).find(p => p.year === year && p.half === half);
   if (!period) throw new Error("등록된 운영 기간을 선택해 주세요.");
-  const range = getHalfYearRange(year, half, requestedWeekStart, period);
-  const weekStarts = range.maxWeekStart ? overlappingWeeks(range.from, addDays(range.maxWeekStart, 6)) : [];
+  const range = getHalfYearRange(year, half, period);
   const [members, participations, workouts, exceptions] = await Promise.all([
-    listMembers(), listParticipations(), listWorkoutsInRange(range.from, range.to),
+    listMembers(), listParticipations(year, half), listWorkoutsInRange(range.from, range.to),
     listWeeklyExceptionsInRange(weekStartForDate(range.from), range.to),
   ]);
   const summaries = members.flatMap(member => {
     const participation = participations.find(p => p.member_id === member.id && p.year === year && p.half === half);
     if (!participation) return [];
-    return [{ member, participation, ...calculateParticipation(participation, workouts, exceptions, range.from, range.to, participations) }];
+    return [{ member, participation, ...calculateParticipation(participation, workouts, exceptions, range.from, range.to) }];
   });
-  return { range, weekStarts, summaries };
+  return { range, summaries };
+}
+
+// Load the ordered picker alongside the schedule, then read only the selected
+// member's detail. Keep the bulk calculation above for the members table.
+export async function getSelectedPenaltyDocumentData(
+  params: { year?: string | string[]; half?: string | string[] },
+  requestedMemberId?: string,
+) {
+  const supabase = createSupabaseAdmin();
+  const [periods, memberRows] = await Promise.all([
+    listOperationPeriods(),
+    readAllRows<Member & { member_participations: Pick<Participation, "year" | "half">[] }>((from, to) => supabase.from("members")
+      .select("id,name,gender,created_at,member_participations(year,half)").order("name").order("id").range(from, to)),
+  ]);
+  if (!periods.length) return null;
+  const period = selectOperationPeriod(periods, params)!;
+  const range = getHalfYearRange(period.year, period.half, period);
+  const members = memberRows.filter(member => member.member_participations.some(p => p.year === period.year && p.half === period.half))
+    .map(({ id, name, gender, created_at }) => ({ id, name, gender, created_at }));
+  const member = members.find(member => member.id === requestedMemberId) ?? members[0];
+  if (!member) return { periods, period, range, members, selectedSummary: null };
+  const [participation, workouts, exceptions] = await Promise.all([
+    getParticipation(member.id, period.year, period.half),
+    listWorkoutsInRange(range.from, range.to, member.id),
+    listWeeklyExceptionsInRange(weekStartForDate(range.from), range.to, member.id),
+  ]);
+  const selectedSummary = participation
+    ? { member, participation, ...calculateParticipation(participation, workouts, exceptions, range.from, range.to) }
+    : null;
+  return { periods, period, range, members, selectedSummary };
 }

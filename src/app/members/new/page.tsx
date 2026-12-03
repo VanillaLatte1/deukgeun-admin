@@ -10,14 +10,13 @@ import { listOperationPeriods } from "@/lib/operation-periods-server";
 import { OperationPeriodEmpty } from "@/components/operation-period-empty";
 import { listMembers, listParticipations } from "@/lib/data";
 import { isSupabaseReady } from "@/lib/supabase-server";
-import { todayYmd } from "@/lib/calendar";
 export const dynamic = "force-dynamic";
 export default async function NewMemberPage({ searchParams }: { searchParams?: Promise<{ year?: string; half?: string; mode?: string; returnYear?: string; returnHalf?: string }> }) {
   if (!isSupabaseReady()) return <SupabaseRequiredPanel showEnvGuide={false} />;
   const params = await searchParams ?? {};
   const periods = await listOperationPeriods();
   if (!periods.length) return <OperationPeriodEmpty />;
-  const period = selectOperationPeriod(periods, params)!;
+  const period = selectOperationPeriod(periods, params.year || params.half ? params : { year: params.returnYear, half: params.returnHalf })!;
   const returnPeriod = params.returnYear || params.returnHalf ? selectOperationPeriod(periods, { year: params.returnYear, half: params.returnHalf })! : period;
   const join = params.mode === "participation";
   const [members, participations] = join ? await Promise.all([listMembers(), listParticipations()]) : [[], []];
@@ -32,7 +31,7 @@ export default async function NewMemberPage({ searchParams }: { searchParams?: P
       {join ? <MemberParticipationTransfer periods={periods} key={`${period.year}-${period.half}`} action={addExistingMembersAction} period={period}
         members={members.map(({ id, name }) => ({ id, name }))}
         sources={participations.map(({ id, member_id, year, half, target_sessions, target_minutes }) => ({ id, member_id, year, half, target_sessions, target_minutes }))} /> :
-        <MemberDetailForm periods={periods} key={`${period.year}-${period.half}`} action={createMemberAction} submitLabel="회원 등록" settlementPeriod={period} registrationId={randomUUID()} today={todayYmd()} />}
+        <MemberDetailForm periods={periods} key={`${period.year}-${period.half}`} action={createMemberAction} submitLabel="회원 등록" settlementPeriod={period} registrationId={randomUUID()} />}
     </section>
   </div></MemberFormGuard>;
 }

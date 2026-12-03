@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Select from "react-select";
 
 import { selectStyles, type SelectOption } from "@/components/select-styles";
+import { CheckedSelectOption } from "@/components/select-option";
 
 type FormSelectFieldProps = {
   label: string;
@@ -14,6 +15,7 @@ type FormSelectFieldProps = {
   isSearchable?: boolean;
   isClearable?: boolean;
   onValueChange?: (value: string) => void;
+  submitValue?: boolean;
 };
 
 export function FormSelectField({
@@ -25,6 +27,7 @@ export function FormSelectField({
   isSearchable = false,
   isClearable = false,
   onValueChange,
+  submitValue = true,
 }: FormSelectFieldProps) {
   const defaultOption = useMemo(
     () => options.find((option) => option.value === defaultValue) ?? null,
@@ -50,8 +53,10 @@ export function FormSelectField({
         isSearchable={isSearchable}
         isClearable={isClearable}
         styles={selectStyles}
+        components={{ Option: CheckedSelectOption }}
+        menuPlacement="auto"
       />
-      <input type="hidden" name={name} value={selected?.value ?? ""} />
+      {submitValue && <input type="hidden" name={name} value={selected?.value ?? ""} />}
     </label>
   );
 }

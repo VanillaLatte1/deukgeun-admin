@@ -1,7 +1,10 @@
 "use client";
 
+import { Badge } from "@/components/ui/badge";
+
+import { Select } from "@/components/ui/select";
 import { ExternalLink, ImageOff } from "lucide-react";
-import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import {
@@ -11,8 +14,12 @@ import {
 } from "@/app/workouts/actions";
 import { FileInputField } from "@/components/file-input-field";
 import { Modal } from "@/components/modal";
+import { ActionFeedbackModal } from "@/components/action-feedback-modal";
 import { Button } from "@/components/ui/button";
+import { SortableTableHeader } from "@/components/sortable-table-header";
+import { useTableSort } from "@/components/use-table-sort";
 import type { WorkoutSession } from "@/lib/data";
+import type { SortAccessors } from "@/lib/table-sort";
 import { statusLabel, type ProgressStatus } from "@/lib/progress";
 import {
   getWorkoutPolicy,
@@ -29,6 +36,16 @@ const initialActionState: WorkoutActionState = {
   message: "",
   submittedAt: 0,
 };
+
+const workoutSortAccessors = {
+  registered: row => Date.parse(row.created_at),
+  member: row => row.members?.name,
+  date: row => row.workout_date,
+  session: row => row.session_no,
+  type: row => getWorkoutPolicy(row.exercise_type).label,
+  minutes: row => row.duration_minutes,
+  status: row => Number(row.duration_minutes >= getWorkoutPolicy(row.exercise_type).minimumValidMinutes),
+} satisfies SortAccessors<WorkoutSession, string>;
 
 // Fixed Korean time without depending on the server or browser's locale/ICU data.
 function formatRegisteredAt(value: string) {
@@ -49,15 +66,15 @@ function ProofCell({
   url: string | null;
 }) {
   if (!path) {
-    return <span className="proof-missing">없음</span>;
+    return <Badge>없음</Badge>;
   }
 
   if (!url) {
     return (
-      <span className="proof-manual">
-        <ImageOff size={15} />
+      <Badge>
+        <ImageOff size={15} aria-hidden="true" />
         이미지 없음
-      </span>
+      </Badge>
     );
   }
 
@@ -76,6 +93,7 @@ function ProofCell({
 
 export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
   const router = useRouter();
+  const {sort, sortedRows, toggleSort} = useTableSort(workouts, workoutSortAccessors);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [isDeleting, startDeleteTransition] = useTransition();
@@ -84,6 +102,7 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
   const [editingExerciseType, setEditingExerciseType] = useState(WORKOUT_TYPE_GENERAL);
   const [editOpenedAt, setEditOpenedAt] = useState(0);
   const [deleteOpenedAt, setDeleteOpenedAt] = useState(0);
+  const editSubmitRef = useRef<HTMLButtonElement>(null);
 
   const [updateState, updateAction, updatePending] = useActionState(
     updateWorkoutSession,
@@ -118,20 +137,20 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
         <table className="table" aria-label="운동 인증 기록">
           <thead>
             <tr>
-              <th>등록 시각</th>
-              <th>회원</th>
-              <th>운동일</th>
-              <th>회차</th>
-              <th>종류</th>
-              <th>시간(분)</th>
-              <th>진행 상태</th>
-              <th>시작 이미지</th>
-              <th>종료 이미지</th>
-              <th>관리</th>
+              <SortableTableHeader sort={sort} onSort={toggleSort} columns={[{key: "registered", label: "등록 시각"}]} />
+              <SortableTableHeader sort={sort} onSort={toggleSort} columns={[{key: "member", label: "회원"}]} />
+              <SortableTableHeader sort={sort} onSort={toggleSort} columns={[{key: "date", label: "운동일"}]} />
+              <SortableTableHeader sort={sort} onSort={toggleSort} columns={[{key: "session", label: "회차"}]} />
+              <SortableTableHeader sort={sort} onSort={toggleSort} columns={[{key: "type", label: "종류"}]} />
+              <SortableTableHeader sort={sort} onSort={toggleSort} columns={[{key: "minutes", label: "시간(분)"}]} />
+              <SortableTableHeader sort={sort} onSort={toggleSort} columns={[{key: "status", label: "진행 상태"}]} />
+              <th scope="col">시작 이미지</th>
+              <th scope="col">종료 이미지</th>
+              <th scope="col">관리</th>
             </tr>
           </thead>
           <tbody>
-            {workouts.map((workout) => {
+            {sortedRows.map((workout) => {
               const policy = getWorkoutPolicy(workout.exercise_type);
               const status: ProgressStatus =
                 workout.duration_minutes >= policy.minimumValidMinutes ? "complete" : "in_progress";
@@ -145,7 +164,7 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
                   <td>{policy.label}</td>
                   <td>{workout.duration_minutes}</td>
                   <td>
-                    <span className={`badge status-${status}`}>{statusLabel(status)}</span>
+                    <Badge variant={status === "complete" ? "success" : "warning"}>{statusLabel(status)}</Badge>
                   </td>
                   <td>
                     <ProofCell label="시작 인증 이미지" path={workout.start_image_path} url={workout.start_image_url} />
@@ -180,19 +199,22 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
         </table>
       </div>
 
-      {updateState.message && !updateState.ok && updateState.submittedAt > editOpenedAt ? <p className="error">{updateState.message}</p> : null}
-      {deleteState.message && !deleteState.ok && deleteState.submittedAt > deleteOpenedAt ? <p className="error">{deleteState.message}</p> : null}
-
       <Modal
         open={Boolean(editingWorkout) && !(updateState.ok && updateState.submittedAt > editOpenedAt)}
         title="인증 수정"
-        description="운동 날짜, 회차, 종류, 시간을 정정하고 필요할 때만 이미지를 교체하세요."
         onClose={() => setEditingId(null)}
         size="lg"
         showDefaultActions={false}
       >
+        <ActionFeedbackModal state={updateState} enabled={!updateState.ok && updateState.submittedAt > editOpenedAt} finalFocus={editSubmitRef} />
         {editingWorkout ? (
-          <form action={updateAction} className="form-grid edit-modal-grid">
+          <form className="form-grid edit-modal-grid" onSubmit={event => {
+            event.preventDefault();
+            if (updatePending) return;
+            // Dispatch without a form Action: failed saves must keep inputs and files.
+            const formData = new FormData(event.currentTarget);
+            startTransition(() => updateAction(formData));
+          }}>
             <input type="hidden" name="id" value={editingWorkout.id} />
 
             <label>
@@ -207,7 +229,7 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
 
             <label>
               회차
-              <select name="session_no" defaultValue={String(editingWorkout.session_no)}>
+              <Select name="session_no" defaultValue={String(editingWorkout.session_no)}>
                 <option value="1">1회차</option>
                 <option value="2">2회차</option>
                 <option value="3">3회차</option>
@@ -216,17 +238,17 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
                 {editingWorkout.session_no > 5 ? (
                   <option value={String(editingWorkout.session_no)}>{editingWorkout.session_no}회차 (기존 기록)</option>
                 ) : null}
-              </select>
+              </Select>
             </label>
 
             <label>
               운동 종류
-              <select
+              <Select
                 name="exercise_type"
                 value={editingExerciseType}
-                onChange={(event) =>
+                onValueChange={(value) =>
                   setEditingExerciseType(
-                    event.target.value === WORKOUT_TYPE_RUNNING
+                    value === WORKOUT_TYPE_RUNNING
                       ? WORKOUT_TYPE_RUNNING
                       : WORKOUT_TYPE_GENERAL,
                   )
@@ -234,7 +256,7 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
               >
                 <option value={WORKOUT_TYPE_GENERAL}>일반 운동</option>
                 <option value={WORKOUT_TYPE_RUNNING}>러닝</option>
-              </select>
+              </Select>
             </label>
 
             <label>
@@ -313,11 +335,7 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
               )}
             </div>
 
-            <p className="muted span-2">
-              이미지 교체 버튼을 누르지 않으면 기존 이미지가 유지됩니다. 같은 주간에 동일 회차가 있으면 저장되지 않습니다.
-            </p>
-
-            <Button type="submit" size="lg" disabled={updatePending}>
+            <Button ref={editSubmitRef} type="submit" size="lg" disabled={updatePending}>
               {updatePending ? "수정 중..." : "수정 저장"}
             </Button>
           </form>
@@ -340,7 +358,9 @@ export function WorkoutManageTable({ workouts }: WorkoutManageTableProps) {
             await deleteAction(formData);
           });
         }}
-      />
+      >
+        <ActionFeedbackModal state={deleteState} enabled={!deleteState.ok && deleteState.submittedAt > deleteOpenedAt} />
+      </Modal>
     </>
   );
 }

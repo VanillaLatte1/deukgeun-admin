@@ -117,7 +117,8 @@ export async function addExistingMembersAction(_state: MemberTransferState, form
       for (const [key, field] of Object.entries({
         member_id: value.memberId, year: form.get("year"), half: form.get("half"),
         target_sessions: value.targetSessions, target_minutes: value.targetMinutes,
-        status: value.status, starts_at: value.startsAt, end_mode: "semester", partial_week_policy: "pending",
+        starts_at: value.startsAt, end_mode: "semester", partial_week_policy: "pending",
+        ...(value.entryMode !== undefined ? {entry_mode: value.entryMode, entry_week: value.entryWeek ?? ""} : {}),
       })) fields.set(key, String(field ?? ""));
       return { sourceId: value.sourceId, payload: { ...parseParticipationInput(fields, period), member_id: memberId(fields) } };
     });

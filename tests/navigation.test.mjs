@@ -28,21 +28,32 @@ test("week endpoint authenticates independently, validates Sunday and never cach
   assert.doesNotMatch(JSON.stringify(await failure.json()), /private database detail/);
 });
 
-test("record query starts before member query completes", async () => {
-  let recordsStarted = false;
+test("record lookup reads members and participation together before requesting scoped proofs", async () => {
+  const period = createLoader()("src/lib/settlement-period.ts").getSettlementPeriod(2026, "2");
+  const started = new Set(), resolved = new Set();
   const client = {from(table) {
     const q = {
       select() {return q;}, order() {return q;}, range() {return q;}, gte() {return q;}, lt() {return q;},
+      lte() {return q;}, eq() {return q;}, in() {return q;},
       then(resolve, reject) {
-        if (table === "workout_sessions") recordsStarted = true;
+        started.add(table);
         return Promise.resolve().then(() => {
-          if (table === "members") assert.equal(recordsStarted, true);
-          return {data: [], error: null};
+          if (table === "members") assert.ok(started.has("member_participations"));
+          if (table === "workout_sessions") {
+            assert.ok(resolved.has("members"));
+            assert.ok(resolved.has("member_participations"));
+          }
+          resolved.add(table);
+          const rows = table === "members" ? [{id:"fake"}] : table === "member_participations" ? [{member_id:"fake",year:2026,half:"2"}] : [];
+          return {data: rows, error: null};
         }).then(resolve, reject);
       },
     };
     return q;
   }};
-  const data = createLoader({"@/lib/supabase-server": {createSupabaseAdmin: () => client}})("src/lib/data.ts");
-  assert.deepEqual(await data.getWorkoutRecordsData("2026-11-29", ""), {members:[],workouts:[],selectedMemberId:""});
+  const data = createLoader({"@/lib/supabase-server": {createSupabaseAdmin: () => client},
+    "@/lib/operation-periods-server": {listOperationPeriods: async () => [period]},
+  })("src/lib/data.ts");
+  assert.deepEqual(await data.getWorkoutRecordsData(period, "2026-11-29", ""), {members:[{id:"fake"}],workouts:[],selectedMemberId:""});
+  assert.ok(started.has("workout_sessions"));
 });

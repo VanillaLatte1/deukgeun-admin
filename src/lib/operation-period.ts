@@ -27,7 +27,9 @@ export function selectOperationPeriod(periods: readonly SettlementPeriod[], para
     return found;
   }
   const ordered = [...periods].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  return periodForDate(ordered, today) ?? ordered.find(p => p.startsAt > today) ?? ordered.at(-1) ?? null;
+  return periodForDate(ordered, today)
+    ?? ordered.find(p => p.proofStartsAt <= today && today <= p.proofEndsAt)
+    ?? ordered.find(p => p.startsAt > today) ?? ordered.at(-1) ?? null;
 }
 
 export function parseOperationPeriod(form: FormData) {
@@ -37,16 +39,14 @@ export function parseOperationPeriod(form: FormData) {
   const label = text("label");
   if (!label || label.length > 80) throw new Error("운영 기간 이름을 1~80자로 입력하세요.");
   const starts_at = text("starts_at"), ends_at = text("ends_at");
-  if (![starts_at, ends_at].every(isValidYmd) || starts_at > ends_at) throw new Error("운영 시작일과 종료일을 확인하세요.");
-  const monthStart = `${ends_at.slice(0, 7)}-01`;
-  const proof_starts_at = text("proof_starts_at") || (monthStart < starts_at ? starts_at : monthStart);
-  const proof_ends_at = text("proof_ends_at") || ends_at;
-  const workout_proof_ends_at = text("workout_proof_ends_at") || ends_at;
-  const final_deadline = text("final_deadline") || ends_at;
-  if (![proof_starts_at, proof_ends_at, workout_proof_ends_at, final_deadline].every(isValidYmd) ||
-    proof_starts_at < starts_at || proof_ends_at > ends_at || proof_starts_at > proof_ends_at ||
-    workout_proof_ends_at < starts_at || workout_proof_ends_at > ends_at || final_deadline < ends_at) {
-    throw new Error("증적 기간·운동 집계 종료일은 운영 기간 안에, 정산 마감일은 운영 종료일 이후로 설정하세요.");
+  if (![starts_at, ends_at].every(isValidYmd) || starts_at > ends_at) throw new Error("운동 기간의 시작일과 종료일을 확인하세요.");
+  const proof_starts_at = text("proof_starts_at"), proof_ends_at = text("proof_ends_at");
+  if (![proof_starts_at, proof_ends_at].every(isValidYmd) ||
+    proof_starts_at < starts_at || proof_starts_at > proof_ends_at) {
+    throw new Error("개인 목표 인증 기간의 시작일과 종료일을 확인하세요. 인증은 운동 시작일 이후여야 합니다.");
   }
+  // Compatibility columns are derived, never separately managed or trusted from the form.
+  const workout_proof_ends_at = ends_at;
+  const final_deadline = proof_ends_at > ends_at ? proof_ends_at : ends_at;
   return {year, half: half as HalfYearKey, label, starts_at, ends_at, workout_proof_ends_at, proof_starts_at, proof_ends_at, final_deadline};
 }

@@ -18,24 +18,12 @@ import {
 
 type AppChromeProps = {
   children: React.ReactNode;
+  adminId?: string | null;
 };
 
-export default function AppChrome({ children }: AppChromeProps) {
+export default function AppChrome({ children, adminId }: AppChromeProps) {
   const pathname = usePathname();
   const isLoginPage = pathname === "/login";
-  const routeMeta = pathname.startsWith("/operation-periods")
-    ? { eyebrow: "Schedule", title: "운영 기간 관리" }
-    : pathname.startsWith("/members")
-    ? { eyebrow: "People", title: "회원 관리" }
-    : pathname.startsWith("/workout-records")
-      ? { eyebrow: "Records", title: "인증 기록" }
-      : pathname.startsWith("/workouts")
-        ? { eyebrow: "Workout", title: "운동 인증" }
-        : pathname.startsWith("/weekly-exceptions")
-          ? { eyebrow: "Exceptions", title: "주간 제외" }
-          : pathname.startsWith("/penalty-documents")
-            ? { eyebrow: "Settlement", title: "벌금 문서" }
-            : { eyebrow: "Overview", title: "대시보드" };
 
   if (isLoginPage) {
     return <PageTransition>{children}</PageTransition>;
@@ -56,7 +44,18 @@ export default function AppChrome({ children }: AppChromeProps) {
             </div>
           </div>
           <SidebarMenu />
-          <p className="sidebar-footnote">건강한 루틴을 더 간결하게</p>
+          <div className="sidebar-footer">
+            <p className="sidebar-footnote">건강한 루틴을 더 간결하게</p>
+            <div className="sidebar-account">
+              <span className="sidebar-account-name" title={adminId ?? "관리자"}>
+                <ShieldCheck size={16} aria-hidden="true" />
+                <strong>{adminId ?? "관리자"}</strong>
+              </span>
+              <form action="/auth/logout" method="post">
+                <Button variant="outline" size="sm" type="submit">로그아웃</Button>
+              </form>
+            </div>
+          </div>
         </aside>
 
         <section className={`main-area${pathname === "/" ? " is-dashboard" : ""}`}>
@@ -107,23 +106,6 @@ export default function AppChrome({ children }: AppChromeProps) {
             </div>
           </header>
 
-          <header className="main-header">
-            <div className="main-header-copy">
-              <span>{routeMeta.eyebrow}</span>
-              <strong>{routeMeta.title}</strong>
-            </div>
-            <div className="header-account">
-              <span className="account-chip">
-                <ShieldCheck size={15} />
-                ADMIN
-              </span>
-              <form action="/auth/logout" method="post">
-                <Button variant="outline" size="sm" type="submit">
-                  로그아웃
-                </Button>
-              </form>
-            </div>
-          </header>
           <main className="content">
             <PageTransition>{children}</PageTransition>
           </main>

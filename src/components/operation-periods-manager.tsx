@@ -2,7 +2,9 @@
 
 import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ActionFeedbackModal } from "@/components/action-feedback-modal";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { showSuccessToast } from "@/components/ui/toast";
 import { useMemberFormGuard } from "@/components/member-form-guard";
 import { saveOperationPeriodAction, type OperationPeriodState } from "@/app/operation-periods/actions";
@@ -24,19 +26,32 @@ export function OperationPeriodsManager({periods, counts, today}: {periods: Sett
       {!periods.length && <p>등록된 운영 기간이 없습니다. 첫 일정을 등록해 주세요.</p>}
       {[...periods].sort((a, b) => b.startsAt.localeCompare(a.startsAt)).map(p => {
         const key = `${p.year}-${p.half}`;
+        const status = today < p.startsAt ? {label: "예정", tone: "upcoming"}
+          : today <= p.endsAt ? {label: "운동 중", tone: "active"}
+          : today < p.proofStartsAt ? {label: "인증 예정", tone: "upcoming"}
+          : today <= p.proofEndsAt ? {label: "인증 중", tone: "proof"} : {label: "종료", tone: "ended"};
         return <Button key={key} type="button" variant="outline" className="operation-period-row" aria-pressed={selected === key} disabled={saving} onClick={() => changeSelection(key)}>
-          <span><strong>{p.label}</strong><small>{p.startsAt} ~ {p.endsAt}</small></span>
-          <span>{today < p.startsAt ? "예정" : today > p.endsAt ? "종료" : "운영 중"}<small>참여 {counts[key] ?? 0}명</small></span>
+          <span className="operation-period-card-head">
+            <strong>{p.label}</strong>
+            <span className="operation-period-card-meta">
+              <Badge variant={status.tone === "active" ? "success" : status.tone === "proof" ? "info" : status.tone === "upcoming" ? "warning" : "neutral"}>{status.label}</Badge>
+              <Badge>참여 {counts[key] ?? 0}명</Badge>
+            </span>
+          </span>
+          <span className="operation-period-card-dates">
+            <Badge variant="success"><span>운동 기간</span><span>{p.startsAt} ~ {p.endsAt}</span></Badge>
+            <Badge variant="info"><span>개인 목표 인증</span><span>{p.proofStartsAt} ~ {p.proofEndsAt}</span></Badge>
+          </span>
         </Button>;
       })}
     </div>
-    <OperationPeriodForm key={period ? `${selected}-${period.revision}-${editorRevision}` : `new-${editorRevision}`} period={period} locked={Boolean(counts[selected])} today={today}
+    <OperationPeriodForm key={period ? `${selected}-${period.revision}-${editorRevision}` : `new-${editorRevision}`} period={period} today={today}
       onDirty={setDirty} onSaving={setSaving} onSaved={setSelected} />
   </section>;
 }
 
-function OperationPeriodForm({period, locked, today, onDirty, onSaving, onSaved}: {
-  period?: SettlementPeriod; locked: boolean; today: string;
+function OperationPeriodForm({period, today, onDirty, onSaving, onSaved}: {
+  period?: SettlementPeriod; today: string;
   onDirty: (dirty: boolean) => void; onSaving: (pending: boolean) => void; onSaved: (key: string) => void;
 }) {
   const router = useRouter();
@@ -44,7 +59,7 @@ function OperationPeriodForm({period, locked, today, onDirty, onSaving, onSaved}
   const [year, setYear] = useState(period?.year ?? Number(today.slice(0, 4)));
   const [half, setHalf] = useState<HalfYearKey>(period?.half ?? (Number(today.slice(5, 7)) <= 6 ? "1" : "2"));
   const [draft, setDraft] = useState({label: period?.label ?? `${year}년 ${half === "1" ? "상반기" : "하반기"}`, starts_at: period?.startsAt ?? "", ends_at: period?.endsAt ?? "",
-    proof_starts_at: period?.proofStartsAt ?? "", proof_ends_at: period?.proofEndsAt ?? "", workout_proof_ends_at: period?.workoutProofEndsAt ?? "", final_deadline: period?.finalDeadline ?? ""});
+    proof_starts_at: period?.proofStartsAt ?? "", proof_ends_at: period?.proofEndsAt ?? ""});
   const change = () => { onDirty(true); updateGuard({dirty: true, pending: false}); };
   const changeIdentity = (nextYear: number, nextHalf: HalfYearKey) => {
     const defaultLabel = `${year}년 ${half === "1" ? "상반기" : "하반기"}`;
@@ -73,22 +88,22 @@ function OperationPeriodForm({period, locked, today, onDirty, onSaving, onSaved}
         </div></div>
       </div>
       <label>운영 이름<input name="label" maxLength={80} placeholder={`${year}년 ${half === "1" ? "상반기" : "하반기"}`} {...field("label")} required /></label>
-      <div className="member-form-grid">
-        <label>시작일<input type="date" name="starts_at" {...field("starts_at")} readOnly={locked} required /></label>
-        <label>종료일<input type="date" name="ends_at" {...field("ends_at")} readOnly={locked} min={draft.starts_at} required /></label>
-      </div>
-      {locked && <p className="member-transfer-description">참여자가 등록된 일정은 이름만 수정할 수 있습니다. 기존 참여·집계 기간은 유지됩니다.</p>}
-      <details className="operation-period-settlement"><summary>집계·정산 일정</summary>
-        <p>기본 증적 기간은 운영 종료 월의 1일부터 운영 종료일까지입니다. 운동 집계 종료일과 정산 마감일은 운영 종료일을 사용합니다.</p>
+      <section className="operation-period-dates" aria-labelledby="workout-period-heading">
+        <h4 id="workout-period-heading">운동 기간</h4>
         <div className="member-form-grid">
-          <label>증적 시작일<input name="proof_starts_at" type="date" {...field("proof_starts_at")} readOnly={locked} /></label>
-          <label>증적 종료일<input name="proof_ends_at" type="date" {...field("proof_ends_at")} readOnly={locked} /></label>
-          <label>운동 집계 종료일<input name="workout_proof_ends_at" type="date" {...field("workout_proof_ends_at")} readOnly={locked} /></label>
-          <label>정산 마감일<input name="final_deadline" type="date" {...field("final_deadline")} readOnly={locked} /></label>
+          <label>운동 시작일<input type="date" name="starts_at" {...field("starts_at")} required /></label>
+          <label>운동 종료일<input type="date" name="ends_at" {...field("ends_at")} min={draft.starts_at} required /></label>
         </div>
-      </details>
+      </section>
+      <section className="operation-period-dates" aria-labelledby="goal-proof-period-heading">
+        <h4 id="goal-proof-period-heading">개인 목표 인증 기간</h4>
+        <div className="member-form-grid">
+          <label>인증 시작일<input name="proof_starts_at" type="date" {...field("proof_starts_at")} min={draft.starts_at} required /></label>
+          <label>인증 종료일<input name="proof_ends_at" type="date" {...field("proof_ends_at")} min={draft.proof_starts_at || draft.starts_at} required /></label>
+        </div>
+      </section>
     </fieldset>
-    {!state.ok && state.message && <p role="alert" className="error">{state.message}</p>}
+    <ActionFeedbackModal state={state} enabled={!state.ok} />
     <div className="member-form-actions"><Button type="submit" disabled={pending || (!period && state.ok)}>{pending ? "저장 중..." : period ? "변경사항 저장" : "운영 기간 등록"}</Button></div>
   </form>;
 }

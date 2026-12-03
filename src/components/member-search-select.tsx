@@ -4,6 +4,7 @@ import { useId, useMemo, useState } from "react";
 import Select from "react-select";
 
 import { selectStyles, type SelectOption } from "@/components/select-styles";
+import { CheckedSelectOption } from "@/components/select-option";
 
 type MemberOption = {
   id: string;
@@ -62,6 +63,8 @@ export function MemberSearchSelect({
         isClearable
         isSearchable
         styles={selectStyles}
+        components={{ Option: CheckedSelectOption }}
+        menuPlacement="auto"
       />
       <input type="hidden" name={name} value={selected?.value ?? ""} />
     </label>
