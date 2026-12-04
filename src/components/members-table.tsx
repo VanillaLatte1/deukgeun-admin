@@ -30,7 +30,7 @@ export function MembersTable({ members, settlementPeriodLabel, periodQuery }: Me
             <SortableTableHeader sort={sort} onSort={toggleSort} columns={[{key: "targetSessions", label: "주간 목표 횟수"}]} />
             <SortableTableHeader sort={sort} onSort={toggleSort} columns={[{key: "targetMinutes", label: "기본 운동 시간(분)"}]} />
             <th scope="col">참여 기간</th>
-            <th scope="col">액션</th>
+            <th scope="col"><span className="sr-only">회원 관리</span></th>
           </tr>
         </thead>
         <tbody>
@@ -52,7 +52,7 @@ export function MembersTable({ members, settlementPeriodLabel, periodQuery }: Me
               <td>{member.name}</td>
               <td>{member.genderLabel}</td>
               <td><div className="member-cell-inline"><div className="member-personal-goal-summary">{member.personalGoalLabels?.length ? member.personalGoalLabels.map((label, index) => <span key={index}>{label}</span>) : <span>목표 미등록</span>}</div><Badge>최종 판정: {member.finalGoalStatusLabel}</Badge></div></td>
-              <td>{member.settlementLabel}<br /><Badge className="member-settlement-note">{member.finalFineLabel}</Badge></td>
+              <td>{member.settlementLabel}</td>
               <td>{member.targetSessionsLabel}</td>
               <td>{member.targetMinutesLabel}</td>
               <td>{member.createdAtLabel}</td>

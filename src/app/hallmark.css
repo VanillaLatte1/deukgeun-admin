@@ -128,9 +128,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .weekly-week-strip { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; padding: 10px; background: var(--hm-surface); border: 1px solid var(--hm-soft-border); border-radius: 12px; }
 .weekly-week-strip > .app-button { width: 30px; min-width: 30px; flex-shrink: 0; padding-inline: 0; }
 .weekly-week-tabs { position: relative; display: flex; flex: 1; width: 0; min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #cad8cd transparent; padding: 3px 1px; }
-.weekly-week-strip .weekly-week-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex: 0 0 102px; height: 54px; padding: 8px; border: 1px solid transparent; border-radius: 7px; white-space: nowrap; color: var(--hm-secondary); }
+.weekly-week-strip .weekly-week-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex: 0 0 auto; width: max-content; min-width: 102px; height: 54px; padding: 8px; border: 1px solid transparent; border-radius: 7px; white-space: nowrap; color: var(--hm-secondary); }
 .weekly-week-strip .weekly-week-tab strong { font-size: 12px; font-weight: 500; }
-.weekly-week-tab-title { display: inline-flex; align-items: center; gap: 5px; }
+.weekly-week-tab-title { display: inline-flex; align-items: center; gap: 5px; width: max-content; }
 .weekly-week-strip .weekly-week-tab small { font-size: 10px; }
 .weekly-week-strip .weekly-week-tab[aria-current="page"] { background: #e8f3ec; border-color: #83b89a; color: #175a36; }
 .weekly-week-strip .weekly-week-tab[aria-current="page"] strong { font-weight: 700; }
@@ -253,7 +253,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   .weekly-controls .operation-period-picker { flex: 1; }
   .weekly-week-strip { padding: 7px 3px; gap: 3px; }
   .weekly-week-strip > .app-button { width: 28px; min-width: 28px; }
-  .weekly-week-strip .weekly-week-tab { flex-basis: 88px; }
+  .weekly-week-strip .weekly-week-tab { min-width: 88px; }
   .weekly-create-action { margin-left: auto; }
   .weekly-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .weekly-metric-card { padding: 14px 12px; gap: 9px; }

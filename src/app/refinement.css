@@ -335,8 +335,9 @@ body {
 }
 
 .operation-week-tabs {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, 112px);
+  justify-content: center;
   gap: 8px;
 }
 
@@ -1344,7 +1345,6 @@ textarea:focus {
 .member-cell-inline { display: flex; align-items: center; gap: 8px; width: max-content; }
 .member-cell-inline > span:first-child { white-space: nowrap; }
 .member-personal-goal-summary { display: grid; gap: 5px; width: max-content; }
-.member-settlement-note { margin-top: 5px; }
 @media (max-width: 520px) { .member-detail-form .personal-goal-fields { grid-template-columns: minmax(0, 1fr); } }
 .operation-period-editor label { display: grid; gap: 8px; max-width: 640px; }
 .operation-period-field-label { display: block; margin-bottom: 8px; font-weight: 600; }

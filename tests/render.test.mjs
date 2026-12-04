@@ -429,15 +429,14 @@ test("member list and printed document show accrued fines before and after final
     const params = {searchParams: Promise.resolve({year: "2027", half: "1", member: "fake", weekStart: "2027-01-03"})};
     const members = renderToStaticMarkup(await pageLoad("src/app/members/page.tsx").default(params));
     const document = renderToStaticMarkup(await pageLoad("src/app/penalty-documents/page.tsx").default(params));
-    assert.ok(members.includes(`<td>${expected}<br/>`));
+    assert.ok(members.includes(`<td>${expected}</td>`));
     assert.ok(document.includes(`<th>현재 누적 벌금</th><td>${expected}</td>`));
     assert.ok(document.includes(`${period.startsAt} ~ ${period.endsAt}`));
     assert.match(document, /종료된 주차를 기준/);
     assert.doesNotMatch(document, /기준 주차|name="weekStart"|2027-01-03 ~ 2027-01-09/);
-    assert.doesNotMatch(members, /누적 벌금:|weekly-exceptions-subcopy|참여 확정|참여 미확정/);
+    assert.doesNotMatch(members, /누적 벌금:|weekly-exceptions-subcopy|참여 확정|참여 미확정|최종 목표 벌금/);
     assert.doesNotMatch(members, /계산 보류/); assert.doesNotMatch(document, /계산 보류|납부 금액을 확정하지 않습니다/);
     if (pending) {
-      assert.match(members, /최종 목표 벌금 미확정/);
       assert.match(document, /누적 벌금 내역|누적 금액에 미반영/);
       assert.doesNotMatch(document, /최종 목표 벌금 0원/);
     } else if (participation.overall_goal_achieved) assert.match(document, /최종 목표 벌금 0원 · 추가 없음/);

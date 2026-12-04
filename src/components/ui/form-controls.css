@@ -24,8 +24,8 @@ input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type=
 }
 textarea { line-height: 1.6; }
 input:not([aria-hidden="true"]):not([role="combobox"]):hover, :is(textarea, .member-form-grid textarea, .admin-form-grid textarea):hover { border-color: var(--hm-input-border); }
-input:not([aria-hidden="true"]):not([role="combobox"]):focus, :is(textarea, .member-form-grid textarea, .admin-form-grid textarea):focus {
-  border-color: var(--hm-input-border); outline: 3px solid var(--hm-focus); outline-offset: 2px; box-shadow: none;
+input:not([aria-hidden="true"]):not([role="combobox"]):focus, select:focus, :is(textarea, .member-form-grid textarea, .admin-form-grid textarea):focus {
+  border-color: var(--control-border); outline: none; box-shadow: none;
 }
 input[readonly]:not([aria-hidden="true"]), textarea[readonly] { background: var(--hm-surface-muted); color: var(--hm-secondary); }
 input:disabled, textarea:disabled { opacity: .5; cursor: not-allowed; }
@@ -40,7 +40,7 @@ input:disabled, textarea:disabled { opacity: .5; cursor: not-allowed; }
   transition: border-color var(--dur-micro), background-color var(--dur-micro);
 }
 .app-select-trigger:hover, .app-select-trigger[data-popup-open] { border-color: var(--hm-input-border); background: var(--hm-pale); }
-.app-select-trigger:focus-visible { outline: 3px solid var(--hm-focus); outline-offset: 2px; }
+.app-select-trigger:focus-visible { outline: none; }
 .app-select-trigger:disabled, .app-select-trigger[data-disabled] { opacity: .5; cursor: not-allowed; }
 .app-select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-select-trigger svg, .app-select-option svg { width: 16px; height: 16px; flex-shrink: 0; }

@@ -3,7 +3,7 @@ import type { SortAccessors } from "./table-sort";
 export type MemberRow = {
   id: string; name: string; genderLabel: string;
   finalGoalStatusLabel: string; personalGoalLabels?: string[];
-  settlementLabel: string; finalFineLabel: string;
+  settlementLabel: string;
   targetSessionsLabel: string; targetMinutesLabel: string; createdAtLabel: string;
   hasParticipation: boolean;
   // Use original numbers rather than parsing formatted labels.

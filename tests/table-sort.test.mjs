@@ -76,10 +76,10 @@ test('member header clicks toggle order and sort refreshed rows without changing
   const html=renderToStaticMarkup(React.createElement('table',null,header));
   assert.equal((html.match(/<th\b/g)??[]).length,8);
   for(const label of ['개인 목표','하반기 정산','참여 기간'])assert.ok(html.includes(`<th scope="col">${label}</th>`));
-  assert.doesNotMatch(html,/참여 상태|최종 판정|누적 벌금|최종 목표 벌금|참여 시작일|참여 종료일/);
+  assert.doesNotMatch(html,/참여 상태|최종 판정|누적 벌금|최종 목표 벌금|참여 시작일|참여 종료일|액션/);
   const body=renderToStaticMarkup(React.createElement('table',null,findAll(h.tree,n=>n.type==='tbody')[0]));
-  for(const text of ['체중 60 → 58kg','최종 판정: 미확정','10,000원','최종 목표 벌금 미확정','2026-07-20 ~ 2026-12-12'])assert.ok(body.includes(text));
-  assert.doesNotMatch(body,/참여 확정|참여 미확정/);
+  for(const text of ['체중 60 → 58kg','최종 판정: 미확정','10,000원','2026-07-20 ~ 2026-12-12'])assert.ok(body.includes(text));
+  assert.doesNotMatch(body,/참여 확정|참여 미확정|최종 목표 벌금/);
   const firstRow=findAll(findAll(h.tree,n=>n.type==='tbody')[0],n=>n.type==='tr')[0];
   const cells=findAll(firstRow,n=>n.type==='td');
   assert.equal(cells[0].props.children,'가람');

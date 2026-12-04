@@ -21,7 +21,6 @@ export default async function MembersPage({ searchParams }: { searchParams?: Pro
       finalGoalStatusLabel: p.overall_goal_achieved === null ? "미확정" : p.overall_goal_achieved ? "달성" : "미달성",
       personalGoalLabels: formatPersonalGoals(p.personal_goals, p.legacy_final_goal),
       settlementLabel: summary.totalFineAmount === null ? "계산 보류" : `${summary.totalFineAmount.toLocaleString("ko-KR")}원`,
-      finalFineLabel: summary.finalFineAmount === null ? "최종 목표 벌금 미확정" : `최종 목표 벌금 ${summary.finalFineAmount.toLocaleString("ko-KR")}원`,
       targetSessionsLabel: p.target_sessions === null ? "미확정" : `${p.target_sessions}회`,
       targetMinutesLabel: p.target_minutes === null ? "미확정" : `${p.target_minutes}분`,
       targetSessions: p.target_sessions, targetMinutes: p.target_minutes,

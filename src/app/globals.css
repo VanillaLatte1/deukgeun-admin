@@ -2494,7 +2494,15 @@ textarea:focus {
   }
 
   .mobile-sheet-head {
+    flex-shrink: 0;
+    padding-right: 64px;
     padding-bottom: 8px;
+  }
+
+  .mobile-sheet > .sheet-close-button {
+    position: absolute;
+    top: 12px;
+    right: 12px;
   }
 
   .mobile-sheet-brand {
@@ -2515,6 +2523,8 @@ textarea:focus {
 
   .mobile-sheet-body {
     display: grid;
+    min-height: 0;
+    overflow-y: auto;
     gap: 16px;
     padding: 8px 16px 20px;
   }
